@@ -1,0 +1,30 @@
+{
+  "name": "mail-by-paker",
+  "version": "0.9.0",
+  "description": "Mail by Paker — all mailboxes in one place, with scam warnings",
+  "main": "main.js",
+  "author": "PakerSoft (https://pakersoft.com)",
+  "license": "GPL-3.0",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --linux AppImage",
+    "dist:win": "electron-builder --win dir"
+  },
+  "dependencies": {
+    "imapflow": "2.15.2",
+    "nodemailer": "11.1.0",
+    "postal-mime": "^4.3.0"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "hoodiecrow-imap": "3.3.1",
+    "smtp-server": "3.23.1"
+  },
+  "overrides": {
+    "tar": "8.1.12",
+    "plist": "5.0.1",
+    "semver@>=7.0.0 <=7.8.5": "7.8.6",
+    "minimatch@>=7.0.0 <11.0.21": "11.0.21"
+  }
+}
