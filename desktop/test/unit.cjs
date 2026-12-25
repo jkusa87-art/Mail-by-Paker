@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict'), { scan } = require('../lib/scan'), { parse } = require('../lib/parse'), P = require('../lib/providers'), I = require('../ui/i18n');
-assert.deepEqual(I.broken.filter((k) => !I.D[k][0]), []); const L = { cert: new Set(['zlodziej.example']), threats: new Set() }, ok = 'mx; dkim=pass; spf=pass; dmarc=pass', f = (name, address) => ({ name, address }), s = (m) => { const r = scan({ subject: '', text: '', links: [], files: [], auth: ok, ...m }, L); return [r.level, r.why.map((x) => x[0]).join()]; };
+assert.deepEqual(I.broken, []); const L = { cert: new Set(['zlodziej.example']), threats: new Set() }, ok = 'mx; dkim=pass; spf=pass; dmarc=pass', f = (name, address) => ({ name, address }), s = (m) => { const r = scan({ subject: '', text: '', links: [], files: [], auth: ok, ...m }, L); return [r.level, r.why.map((x) => x[0]).join()]; };
 // zwykłe
 assert.deepEqual(s({ from: f('Allegro', 'powiadomienia@allegro.pl'), subject: 'Twoja paczka', text: 'Potwierdź płatność za zakupy', links: [{ href: 'https://allegro.pl/x', text: 'allegro.pl' }] }), [0, '']);
 assert.deepEqual(s({ from: f('mBank', 'kontakt@mbank.pl'), text: 'Nigdy nie podawaj kodu BLIK', links: [{ href: 'https://www.mbank.pl', text: 'www.mbank.pl' }] }), [0, '']);

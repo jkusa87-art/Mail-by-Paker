@@ -3,6 +3,7 @@
 const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, net, protocol, safeStorage, session, shell } = require('electron');
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), { pathToFileURL } = require('url');
 const I18N = require('./ui/i18n'), G = require('./lib/guard'), { scan, RISKY } = require('./lib/scan'), Providers = require('./lib/providers'), Account = require('./lib/account');
+if (['remote-debugging-port', 'remote-debugging-pipe', 'remote-debugging-address', 'remote-allow-origins', 'inspect', 'inspect-brk', 'load-extension', 'disable-web-security'].some((x) => app.commandLine.hasSwitch(x))) { console.error('Niedozwolony przełącznik'); process.exit(3); } // nikt nie odczyta poczty przez port debugowania
 const TEST = process.env.PAKER_TEST_DIR; if (TEST) { app.setPath('userData', TEST); app.setPath('desktop', TEST); }
 app.commandLine.appendSwitch('dns-prefetch-disable');
 protocol.registerSchemesAsPrivileged([{ scheme: 'wiadomosc', privileges: { standard: true, secure: true } }]);

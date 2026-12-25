@@ -2,8 +2,5 @@ node_modules/
 dist/
 *.log
 shots/
-desktop/native/target/
-desktop/native/shield.node
-desktop/lib/filters/
 desktop/installer/uninstall-files.nsh
 desktop/installer/*.exe

@@ -26,5 +26,53 @@
     "plist": "5.0.1",
     "semver@>=7.0.0 <=7.8.5": "7.8.6",
     "minimatch@>=7.0.0 <11.0.21": "11.0.21"
+  },
+  "build": {
+    "appId": "io.github.jkusa87art.mail",
+    "productName": "Mail by Paker",
+    "files": [
+      "main.js",
+      "preload.js",
+      "lib/**/*",
+      "ui/**/*",
+      "build/icon.png"
+    ],
+    "win": {
+      "target": "dir",
+      "icon": "build/icon.ico"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "icon": "build/icon.png",
+      "category": "Network",
+      "desktop": {
+        "entry": {
+          "Name": "Mail by Paker",
+          "Name[pl]": "Poczta by Paker"
+        }
+      },
+      "artifactName": "Mail-Linux.${ext}",
+      "mimeTypes": [
+        "x-scheme-handler/mailto"
+      ]
+    },
+    "protocols": [
+      {
+        "name": "Mail by Paker",
+        "schemes": [
+          "mailto"
+        ]
+      }
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    }
   }
 }
