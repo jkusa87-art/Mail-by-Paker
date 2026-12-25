@@ -69,7 +69,7 @@ jobs:
         run: |
           $pub = [Environment]::GetFolderPath('CommonDesktopDirectory'); $men = [Environment]::GetFolderPath('CommonPrograms')
           $p = Start-Process (Resolve-Path Mail-Windows.exe) -ArgumentList '/S' -Wait -PassThru; if ($p.ExitCode -ne 0) { throw "instalacja" }
-          foreach ($f in $pub, $men) { if (!(Test-Path "$f\Mail by Paker.lnk")) { throw "skrót: $f" } }
+          foreach ($f in $pub, $men) { if (!(Test-Path "$f\Safe Mail by Paker.lnk")) { throw "skrót: $f" } }
           $dir = Join-Path $env:ProgramFiles 'Mail by Paker'; $exe = Join-Path $dir 'Mail by Paker.exe'
           if (!(Test-Path $exe)) { throw "brak programu" }
           $u = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PakerMail'
@@ -101,5 +101,5 @@ jobs:
           set -euo pipefail
           tag="v$VERSION"; if gh release view "$tag" >/dev/null 2>&1; then echo 'Wydanie już istnieje'; exit 1; fi
           (cd dist && ls -la && sha256sum Mail-Windows.exe Mail-Linux.AppImage > SHA256SUMS.txt)
-          gh release create "$tag" --target "$GITHUB_SHA" --draft --title "Poczta by Paker $tag (wersja testowa)" --notes-file RELEASE.md dist/*
+          gh release create "$tag" --target "$GITHUB_SHA" --draft --title "Bezpieczna Poczta by Paker $tag (wersja testowa)" --notes-file RELEASE.md dist/*
           gh release edit "$tag" --draft=false --latest

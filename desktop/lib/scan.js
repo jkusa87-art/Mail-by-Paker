@@ -1,7 +1,7 @@
 'use strict';
 /* Ocena wiadomości na komputerze użytkownika: nadawca, linki, załączniki i treść. Nic nie jest nigdzie wysyłane.
    Wynik: { level: 0 zwykła | 1 ostrożnie | 2 podejrzana, why: [[powód, nazwa]] } */
-const G = require('./guard');
+const G = require('./guard'), S = require('./oszustwa');
 const FREE = /^(gmail\.com|googlemail\.com|outlook\.(com|pl)|hotmail\.com|live\.com|yahoo\.\w+|wp\.pl|o2\.pl|tlen\.pl|onet\.(pl|eu)|op\.pl|vp\.pl|interia\.(pl|eu)|gazeta\.pl|icloud\.com|proton(mail)?\.\w+|gmx\.\w+|mail\.ru|yandex\.\w+|aol\.com)$/;
 const host = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.hostname.toLowerCase().replace(/^www\./, '') : ''; } catch { return ''; } };
 const has = (set, h) => { if (!set) return false; for (let x = h; x.includes('.'); x = x.slice(x.indexOf('.') + 1)) if (set.has(x)) return true; return false; };
@@ -29,8 +29,11 @@ function scan(m, lists = {}) {
   const all = subject + '\n' + text;
   if (G.invest(all) >= 3 && !official) add(2, 'invest'); if (G.command(text)) add(2, 'command');
   if (/\b(bc1[a-z0-9]{20,}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})\b/.test(text) && /(nagra|kamer|webcam|record|video|wideo|masturb|kontakt)/i.test(text)) add(2, 'extort');
-  if (!official && (m.links || []).length && /(dopłać|dopłat\w+|niedopłat|zaległ\w+ (płatno|należno)|(konto|kont[ao]|dostęp|paczk\w+|przesyłk\w+)[^.\n]{0,60}(zablokowan|zawieszon|wstrzyman|ograniczon|wygaśnie|wygasa)|(zweryfikuj|potwierdź|zaktualizuj)[^.\n]{0,40}(dane|tożsamoś|konto|płatnoś)|verify your (account|identity)|account (has been |is )?(suspended|locked|limited))/i.test(all)) add(1, 'urgent');
-  if (!official && /(podaj|wyślij|prześlij|potrzebuj\w+)[^.\n]{0,40}(kod\w* )?blik|kod blik|pożycz\w*[^.\n]{0,40}(zł|pln|blik)|(nowy|zmian\w+|zmienił\w*)[^.\n]{0,30}(numer\w* (konta|rachunk)|rachun\w+ bankow)/i.test(all)) add(1, 'money');
+  /* wspólny filtr oszustw Paker: dopłaty do paczek, BLIK i kody, „nowy numer”, wygrane, praca za polubienia i inne */
+  const good = (h) => { const x = G.address('https://' + h); return !!(x && x.official); }, hs = (m.links || []).map((l) => host(l.href)).filter(Boolean), away = hs.some((h) => !good(h) && (!passed || FREE.test(dom) || G.base(h) !== G.base(dom))), sc = !official && S.check(all, { trusted: good, link: away });
+  if (sc && !why.has(sc.kind)) add(/^(extort|seed|safe|remote)$/.test(sc.kind) || (/^(parcel|job)$/.test(sc.kind) && (!passed || FREE.test(dom))) ? 2 : 1, 'scam', sc.kind);
+  if (!sc && !official && away && /(dopłać|dopłat\w+|niedopłat|zaległ\w+ (płatno|należno)|(konto|kont[ao]|dostęp|paczk\w+|przesyłk\w+)[^.\n]{0,60}(zablokowan|zawieszon|wstrzyman|ograniczon|wygaśnie|wygasa)|(zweryfikuj|potwierdź|zaktualizuj)[^.\n]{0,40}(dane|tożsamoś|konto|płatnoś)|verify your (account|identity)|account (has been |is )?(suspended|locked|limited))/i.test(all)) add(1, 'urgent');
+  if (!sc && !official && /(podaj|wyślij|prześlij|potrzebuj\w+)[^.\n]{0,40}(kod\w* )?blik|kod blik|pożycz\w*[^.\n]{0,40}(zł|pln|blik)|(nowy|zmian\w+|zmienił\w*)[^.\n]{0,30}(numer\w* (konta|rachunk)|rachun\w+ bankow)/i.test(all)) add(1, 'money');
   const v = [...why.values()].map((x) => x[0]), soft = v.filter((x) => x === 1).length; return { level: v.includes(2) || soft >= 3 ? 2 : soft ? 1 : 0, why: [...why].sort((x, y) => y[1][0] - x[1][0]).map(([k, [, n]]) => [k, n]) };
 }
 module.exports = { scan, auth, RISKY, FREE };

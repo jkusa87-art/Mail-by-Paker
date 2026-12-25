@@ -1,6 +1,6 @@
 <p align="center"><img src="desktop/build/icon.png" width="128" alt=""></p>
 
-# Poczta by Paker (wersja testowa)
+# Bezpieczna Poczta by Paker (wersja testowa)
 
 🇵🇱 Polski | [🇬🇧 English](README.en.md)
 
@@ -12,7 +12,7 @@ Windows może pokazać ostrzeżenie SmartScreen, bo pliki nie mają płatnego po
 
 ## Co potrafi
 - wiele skrzynek naraz (IMAP i SMTP, zawsze szyfrowane): Gmail, WP, o2, Onet, Interia, iCloud, Yahoo i własne domeny,
-- **wykrywa oszustwa:** podszywanie się pod firmy i banki, linki prowadzące gdzie indziej, adresy z listy CERT Polska i HaGeZi, niebezpieczne załączniki, fałszywe inwestycje, szantaż, prośby o BLIK; podejrzane wiadomości trafiają do osobnego folderu z wyjaśnieniem, nic nie jest kasowane,
+- **wykrywa oszustwa:** podszywanie się pod firmy i banki, linki prowadzące gdzie indziej, adresy z listy CERT Polska i HaGeZi, niebezpieczne załączniki, fałszywe inwestycje, szantaż, dopłaty do paczek, prośby o BLIK i kody, „nowy numer dziecka”, wygrane i pracę za polubienia; podejrzane wiadomości trafiają do osobnego folderu z wyjaśnieniem, nic nie jest kasowane,
 - filtr spamu, który uczy się z tego, co oznaczasz,
 - blokuje obrazki śledzące i skrypty, a przed otwarciem podejrzanego linku pokazuje prawdziwy adres,
 - odpowiadanie, przekazywanie, załączniki, wyszukiwanie, powiadomienia,

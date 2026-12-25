@@ -1,11 +1,11 @@
-Pierwsza wersja testowa.
+Nowa nazwa: Bezpieczna Poczta by Paker. Konta i ustawienia zostają.
 
-- wszystkie skrzynki razem: Gmail (hasło do aplikacji), WP, o2, Onet, Interia, iCloud, Yahoo i własne domeny
-- folder „Podejrzane” z wyjaśnieniem, dlaczego wiadomość wygląda na oszustwo
-- filtr spamu, który uczy się z tego, co oznaczasz
-- blokada obrazków śledzących i pytanie przed otwarciem podejrzanego linku
-- odpowiadanie, przekazywanie, załączniki, wyszukiwanie i powiadomienia
+- wspólny filtr oszustw Paker: dopłaty do paczek, prośby o BLIK i kody z SMS, „mam nowy numer”, fałszywe wygrane, praca za polubienia, „bezpieczne konto”, mandaty i odcięcie prądu z linkiem
+- przy każdym ostrzeżeniu jest wyjaśnienie, co zrobić, w 14 językach
+- mniej fałszywych alarmów przy zwykłych prośbach o potwierdzenie adresu e-mail
 
-Skrzynek Outlook i Hotmail jeszcze nie ma.
+Wiadomości ocenia tylko Twój komputer. Filtr może się pomylić i nie wykryje każdego oszustwa.
 
-Uwagi: pakersoft@gmail.com
+New name: Safe Mail by Paker. Accounts and settings stay. Shared Paker scam filter: parcel surcharges, requests for payment and SMS codes, “my new number”, fake prizes, jobs for likes, “safe account”, fines with a link. Each warning says what to do. Messages are checked only on your computer.
+
+Uwagi / feedback: pakersoft@gmail.com

@@ -4,7 +4,7 @@
   if (typeof module === 'object' && module.exports) module.exports = factory(); else root.PakerI18n = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const CODES = ['en', 'de', 'fr', 'es', 'it', 'pt', 'nl', 'cs', 'sk', 'uk', 'ru', 'tr', 'zh'];
-  const APP = {"pl": "Poczta by Paker", "en": "Mail by Paker", "de": "E-Mail by Paker", "fr": "E-mail by Paker", "es": "Correo by Paker", "it": "Posta by Paker", "pt": "Correio by Paker", "nl": "E-mail by Paker", "cs": "Pošta by Paker", "sk": "Pošta by Paker", "uk": "Пошта by Paker", "ru": "Почта by Paker", "tr": "Posta by Paker", "zh": "邮件 by Paker"};
+  const APP = {"pl": "Bezpieczna Poczta by Paker", "en": "Safe Mail by Paker", "de": "Sichere E-Mail by Paker", "fr": "E-mail Sûr by Paker", "es": "Correo Seguro by Paker", "it": "Posta Sicura by Paker", "pt": "Correio Seguro by Paker", "nl": "Veilige E-mail by Paker", "cs": "Bezpečná pošta by Paker", "sk": "Bezpečná pošta by Paker", "uk": "Безпечна пошта by Paker", "ru": "Безопасная почта by Paker", "tr": "Güvenli Posta by Paker", "zh": "安全邮件 by Paker"};
   const RAW = `
 Anuluj|Cancel|Abbrechen|Annuler|Cancelar|Annulla|Cancelar|Annuleren|Zrušit|Zrušiť|Скасувати|Отмена|İptal|取消
 Gotowe|Done|Fertig|Terminé|Listo|Fatto|Concluído|Klaar|Hotovo|Hotovo|Готово|Готово|Bitti|完成

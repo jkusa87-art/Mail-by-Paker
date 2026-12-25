@@ -1,4 +1,4 @@
-# Poczta by Paker
+# Bezpieczna Poczta by Paker
 
 Copyright © 2026 PakerSoft (pakersoft.com). Licencja GNU GPL v3 (`LICENSE.txt`).
 

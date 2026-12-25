@@ -1,4 +1,4 @@
-# Prywatność – Poczta by Paker
+# Prywatność – Bezpieczna Poczta by Paker
 
 PakerSoft nie ma dostępu do Twojej poczty i nie prowadzi serwera, przez który by przechodziła. Program łączy się bezpośrednio z serwerami Twoich skrzynek.
 
@@ -12,7 +12,7 @@ Odinstalowanie programu nie usuwa jego ustawień. Konto możesz usunąć w jego 
 
 ---
 
-# Privacy – Mail by Paker
+# Privacy – Safe Mail by Paker
 
 PakerSoft has no access to your mail and runs no server for it. The program connects directly to your mail servers. Passwords are encrypted by the system (or not saved if the system cannot do it). Messages are kept only in memory. Scam and spam checks run only on your computer; settings, account list, addresses you write to, sender, subject and date of messages marked safe, and hashed words learned by the spam filter are stored unencrypted on your disk. Other connections: CERT Polska and HaGeZi lists and update check (GitHub), the bottom bar (pakersoft.com), and, when adding an unknown mailbox, DNS and Mozilla autoconfig, with the domain only. Internet images are blocked by default.
 

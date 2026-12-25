@@ -1,5 +1,5 @@
 'use strict';
-// Poczta by Paker – program na Windows i Linuksa (Electron). Łączy się tylko z serwerami poczty użytkownika; wiadomości ocenia na komputerze.
+// Bezpieczna Poczta by Paker – program na Windows i Linuksa (Electron). Łączy się tylko z serwerami poczty użytkownika; wiadomości ocenia na komputerze.
 const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, net, protocol, safeStorage, session, shell } = require('electron');
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), { pathToFileURL } = require('url');
 const I18N = require('./ui/i18n'), G = require('./lib/guard'), { scan, RISKY } = require('./lib/scan'), Providers = require('./lib/providers'), Account = require('./lib/account');
@@ -35,7 +35,7 @@ async function arrived(a, l) { for (const m of l.slice(0, 5)) await judge(m).cat
 /* ───── ocena ───── */
 const KEYSAFE = (m) => m.acc + '|' + (m.from.address || '') + '|' + m.subject + '|' + m.date;
 const verdict = (m) => (cfg.safe.includes(KEYSAFE(m)) ? { level: 0, why: [] } : verdicts.get(m.key) || { level: 0, why: [] }), hidden = (m) => { const v = verdict(m); return v.level === 2 || !!v.spam; };
-function rate(m, b) { const known = cfg.known.includes(String(m.from.address).toLowerCase()), v = scan(b ? { ...m, text: b.text, links: b.links, files: b.files.length ? [...new Set([...m.files, ...b.files.filter((f) => !f.inline || !/^image\//.test(f.type)).map((f) => f.name)])] : m.files, auth: m.auth || b.auth } : m, lists); if (known && v.level === 1) v.level = 0; if (cfg.spam && b && !known && !v.level && spam.score({ ...m, text: b.text }) > 0.97) { v.spam = true; v.why = [['spam', '']]; } verdicts.set(m.key, v); return v; }
+function rate(m, b) { const known = cfg.known.includes(String(m.from.address).toLowerCase()), v = scan(b ? { ...m, text: b.text, links: b.links, files: b.files.length ? [...new Set([...m.files, ...b.files.filter((f) => !f.inline || !/^image\//.test(f.type)).map((f) => f.name)])] : m.files, auth: m.auth || b.auth } : m, lists); if (known && v.level === 1 && !v.why.some(([k, n]) => k === 'scam' && /^(blik|code|money|family)$/.test(n))) v.level = 0; if (cfg.spam && b && !known && !v.level && spam.score({ ...m, text: b.text }) > 0.97) { v.spam = true; v.why = [['spam', '']]; } verdicts.set(m.key, v); return v; }
 async function judge(m) { if (deep.has(m.key)) return; deep.add(m.key); const a = accounts.get(m.acc); try { const b = a && (await a.peek(m.path, m.uid)); rate(m, b); } catch { deep.delete(m.key); } }
 let judging = false, judgeT = 0; const judgeSoon = () => { clearTimeout(judgeT); judgeT = setTimeout(judgeAll, 300); };
 async function judgeAll() { if (judging) return; judging = true; try { for (const a of accounts.values()) { const b = a.box('INBOX'); if (!b) continue; for (const m of b.list) if (!verdicts.has(m.key)) rate(m); push(); let n = 0; for (const m of b.list.slice(0, 60)) if (!deep.has(m.key)) { await judge(m); if (!deep.has(m.key)) break; if (++n % 8 === 0) push(); } if (n) push(); } } finally { judging = false; } }

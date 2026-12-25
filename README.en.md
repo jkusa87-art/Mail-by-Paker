@@ -1,6 +1,6 @@
 <p align="center"><img src="desktop/build/icon.png" width="128" alt=""></p>
 
-# Mail by Paker (test version)
+# Safe Mail by Paker (test version)
 
 [🇵🇱 Polski](README.md) | 🇬🇧 English
 
