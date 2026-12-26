@@ -17,6 +17,7 @@ import android.view.WindowInsets
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -45,11 +46,12 @@ class MainActivity : Activity() {
         web.setBackgroundColor(Color.TRANSPARENT); web.overScrollMode = View.OVER_SCROLL_NEVER
         web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; allowContentAccess = false; textZoom = 100; setSupportZoom(false); setSupportMultipleWindows(true); setNeedInitialFocus(false) }
         web.webViewClient = object : WebViewClient() {
+            override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) { Log.w(Engine.TAG, "okno: ${e.errorCode} ${e.description} ${r.url.scheme} ${r.isForMainFrame}") }
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean { val u = r.url.toString(); if (if (r.isForMainFrame) u.substringBefore('#') == home else r.url.host == HOST) return false; // okno programu i ramka z wiadomością
                 if (Regex("^(https?|mailto):", RegexOption.IGNORE_CASE).containsMatchIn(u) && r.url.host != HOST) link(u); return true }
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
                 val u = r.url; if (u.host != HOST) return if ((r.requestHeaders["Accept"] ?: "").startsWith("text/html") && u.scheme != "file") empty(403) else null
-                val p = engine.pages[u.path ?: ""] ?: return empty(404); val h = HashMap<String, String>(); h["X-Content-Type-Options"] = "nosniff"; h["Referrer-Policy"] = "no-referrer"; h["Cache-Control"] = "no-store"; if (p.mime == "text/html") h["Content-Security-Policy"] = p.csp.ifEmpty { "sandbox; default-src 'none'" }
+                Log.i(Engine.TAG, "ramka ${u.path?.take(6)} ${engine.pages[u.path ?: ""]?.data?.size}"); val p = engine.pages[u.path ?: ""] ?: return empty(404); val h = HashMap<String, String>(); h["X-Content-Type-Options"] = "nosniff"; h["Referrer-Policy"] = "no-referrer"; h["Cache-Control"] = "no-store"; if (p.mime == "text/html") h["Content-Security-Policy"] = p.csp.ifEmpty { "sandbox; default-src 'none'" }
                 return WebResourceResponse(p.mime, if (p.mime == "text/html") "utf-8" else null, 200, "OK", h, ByteArrayInputStream(p.data))
             }
         }
