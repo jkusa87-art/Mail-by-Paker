@@ -1,11 +1,13 @@
-Nowa nazwa: Bezpieczna Poczta by Paker. Konta i ustawienia zostają.
+Bezpieczna Poczta jest też na telefon i tablet z Androidem 8 lub nowszym (wersja testowa).
 
-- wspólny filtr oszustw Paker: dopłaty do paczek, prośby o BLIK i kody z SMS, „mam nowy numer”, fałszywe wygrane, praca za polubienia, „bezpieczne konto”, mandaty i odcięcie prądu z linkiem
-- przy każdym ostrzeżeniu jest wyjaśnienie, co zrobić, w 14 językach
-- mniej fałszywych alarmów przy zwykłych prośbach o potwierdzenie adresu e-mail
+- te same skrzynki i ten sam filtr oszustw co na komputerze, wiadomości ocenia tylko Twoje urządzenie
+- dotknięcie podejrzanego linku najpierw ostrzega i pokazuje prawdziwy adres
+- hasła szyfruje klucz zapisany w telefonie, a połączenia bez ważnego certyfikatu są odrzucane
+- powiadomienia o nowych wiadomościach także po zamknięciu programu; Android sprawdza pocztę mniej więcej co 15 minut
+- przycisk Wstecz, menu wysuwane na telefonie i układ dwóch kolumn na tablecie
 
-Wiadomości ocenia tylko Twój komputer. Filtr może się pomylić i nie wykryje każdego oszustwa.
+Filtr może się pomylić i nie wykryje każdego oszustwa.
 
-New name: Safe Mail by Paker. Accounts and settings stay. Shared Paker scam filter: parcel surcharges, requests for payment and SMS codes, “my new number”, fake prizes, jobs for likes, “safe account”, fines with a link. Each warning says what to do. Messages are checked only on your computer.
+Safe Mail is now also for Android 8 or newer phones and tablets (test version): the same mailboxes and scam filter as on the computer, a warning with the real address before a suspicious link opens, passwords encrypted with a key kept in the phone, and notifications after the program is closed (Android checks mail roughly every 15 minutes).
 
 Uwagi / feedback: pakersoft@gmail.com

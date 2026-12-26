@@ -6,7 +6,7 @@
 
 **Wszystkie skrzynki, mniej oszustw.** Program pocztowy, który pokazuje wszystkie konta razem i ostrzega przed fałszywymi wiadomościami.
 
-Pobierz: [Windows 10 / 11](https://github.com/jkusa87-art/Mail-by-Paker/releases/latest/download/Mail-Windows.exe) · [Linux](https://github.com/jkusa87-art/Mail-by-Paker/releases/latest/download/Mail-Linux.AppImage)
+Pobierz: [Windows 10 / 11](https://github.com/jkusa87-art/Mail-by-Paker/releases/latest/download/Mail-Windows.exe) · [Android 8+](https://github.com/jkusa87-art/Mail-by-Paker/releases/latest/download/Mail-Android.apk) · [Linux](https://github.com/jkusa87-art/Mail-by-Paker/releases/latest/download/Mail-Linux.AppImage)
 
 Windows może pokazać ostrzeżenie SmartScreen, bo pliki nie mają płatnego podpisu cyfrowego. Sumy kontrolne: `SHA256SUMS.txt` przy wydaniu.
 
@@ -30,3 +30,7 @@ Windows może pokazać ostrzeżenie SmartScreen, bo pliki nie mają płatnego po
 [Napisz albo nagraj wiadomość](https://pakersoft.com/feedback/index.html#app=mail&lang=pl) lub wyślij e-mail na pakersoft@gmail.com.
 
 [Prywatność](PRIVACY.md) · [Licencja GNU GPL v3](LICENSE.txt) · [Składniki](NOTICE.md) · [pakersoft.com](https://pakersoft.com/)
+
+## Android
+
+Ten sam program co na komputerze: skrzynki, ostrzeżenia przed oszustwami i pytanie przed otwarciem podejrzanego linku. Hasła szyfruje klucz zapisany w telefonie. W tle Android pozwala sprawdzać pocztę mniej więcej co 15 minut, więc powiadomienie może przyjść z opóźnieniem. Gdy program jest otwarty, wiadomości przychodzą od razu.
