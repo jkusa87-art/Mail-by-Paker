@@ -51,7 +51,7 @@ class MainActivity : Activity() {
                 if (Regex("^(https?|mailto):", RegexOption.IGNORE_CASE).containsMatchIn(u) && r.url.host != HOST) link(u); return true }
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
                 val u = r.url; if (u.host != HOST) return if ((r.requestHeaders["Accept"] ?: "").startsWith("text/html") && u.scheme != "file") empty(403) else null
-                Log.i(Engine.TAG, "ramka ${u.path?.take(6)} ${engine.pages[u.path ?: ""]?.data?.size}"); val p = engine.pages[u.path ?: ""] ?: return empty(404); val h = HashMap<String, String>(); h["X-Content-Type-Options"] = "nosniff"; h["Referrer-Policy"] = "no-referrer"; h["Cache-Control"] = "no-store"; if (p.mime == "text/html") h["Content-Security-Policy"] = p.csp.ifEmpty { "sandbox; default-src 'none'" }
+                val p = engine.pages[u.path ?: ""] ?: return empty(404); val h = HashMap<String, String>(); h["X-Content-Type-Options"] = "nosniff"; h["Referrer-Policy"] = "no-referrer"; h["Cache-Control"] = "no-store"; if (p.mime == "text/html") h["Content-Security-Policy"] = p.csp.ifEmpty { "sandbox; default-src 'none'" }
                 return WebResourceResponse(p.mime, if (p.mime == "text/html") "utf-8" else null, 200, "OK", h, ByteArrayInputStream(p.data))
             }
         }
