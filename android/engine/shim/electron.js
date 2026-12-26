@@ -13,10 +13,12 @@ globalThis.PakerHttp = (id, code, body) => { const f = http.get(id); if (f) { ht
 const net = { fetch: (u) => new Promise((ok, no) => { const id = httpId++; http.set(id, (code, body) => (code ? ok({ ok: code >= 200 && code < 300, status: code, text: async () => body }) : no(new Error(body || 'net')))); N.http(id, String(u)); }) };
 const picks = []; globalThis.PakerPicked = (list) => { const f = picks.shift(); if (f) f(list ? list.split('\n').filter(Boolean) : []); };
 const dialog = { showOpenDialog: () => new Promise((ok) => { picks.push((l) => ok({ canceled: !l.length, filePaths: l })); N.pick(); }) };
+/* każdy link idzie „w nowym oknie”: nawigację w samej ramce Android zatrzymuje, zanim program zdąży zapytać i ostrzec (onCreateWindow w MainActivity.kt) */
+const links = (s) => s.replace(/<(?:a|area)\b[^>]*>/gi, (t) => t.replace(/\starget\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')).replace('<meta charset="utf-8">', '<meta charset="utf-8"><base target="_blank">');
 /* treść wiadomości: strona i obrazki trafiają do pamięci programu, skąd czyta je ramka w oknie (UiView w MainActivity.kt) */
 async function publish(token, count) {
   const h = schemes.get('wiadomosc'); N.clearPages(); if (!h) return; const r = await h({ url: 'wiadomosc://w/' + token }); if (r.status === 404) return;
-  const csp = (r.headers.get('content-security-policy') || '').replace(/wiadomosc:/g, PAGE); N.page('/w/' + token, 'text/html', csp, Buffer.from(outUrl(await r.text()), 'utf8').toString('base64'));
+  const csp = (r.headers.get('content-security-policy') || '').replace(/wiadomosc:/g, PAGE); N.page('/w/' + token, 'text/html', csp, Buffer.from(links(outUrl(await r.text())), 'utf8').toString('base64'));
   for (let i = 0; i < count; i++) { const f = await h({ url: `wiadomosc://w/${token}/cid/${i}` }); if (f.status !== 404) N.page(`/w/${token}/cid/${i}`, f.headers.get('content-type') || 'image/png', '', Buffer.from(await f.arrayBuffer()).toString('base64')); }
 }
 /* pytanie z okna programu */
