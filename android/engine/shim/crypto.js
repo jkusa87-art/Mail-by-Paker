@@ -1,0 +1,4 @@
+'use strict';
+const sha = require('sha.js'), MD5 = require('md5.js'), hmac = require('create-hmac');
+const randomBytes = (n, cb) => { const b = Buffer.alloc(n); for (let i = 0; i < n; i += 65536) crypto.getRandomValues(b.subarray(i, i + 65536)); if (cb) setTimeout(cb, 0, null, b); return b; };
+module.exports = { randomBytes, randomUUID: () => { const h = randomBytes(16); h[6] = (h[6] & 15) | 64; h[8] = (h[8] & 63) | 128; const s = h.toString('hex'); return [s.slice(0, 8), s.slice(8, 12), s.slice(12, 16), s.slice(16, 20), s.slice(20)].join('-'); }, createHash: (a) => (/^md5$/i.test(a) ? new MD5() : sha(a.toLowerCase().replace('-', ''))), createHmac: (a, k) => hmac(a, k), randomInt: (a, b) => { if (b === undefined) { b = a; a = 0; } return a + (randomBytes(4).readUInt32LE(0) % (b - a)); }, webcrypto: globalThis.crypto };

@@ -1,0 +1,1 @@
+'use strict'; const p = () => { const l = { child: () => l }; for (const k of ['trace','debug','info','warn','error','fatal']) l[k] = () => {}; return l; }; module.exports = p; module.exports.default = p;

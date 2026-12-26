@@ -1,6 +1,6 @@
 {
   "name": "mail-by-paker",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Safe Mail by Paker — all mailboxes in one place, with scam warnings",
   "main": "main.js",
   "author": "PakerSoft (https://pakersoft.com)",

@@ -9,7 +9,7 @@ app.commandLine.appendSwitch('dns-prefetch-disable');
 protocol.registerSchemesAsPrivileged([{ scheme: 'wiadomosc', privileges: { standard: true, secure: true } }]);
 const UI = pathToFileURL(path.join(__dirname, 'ui', 'index.html')).href, REPO = 'jkusa87-art/Mail-by-Paker';
 const store = require('./lib/store')(app.getPath('userData')), saveDir = require('./lib/paker-folder')('Poczta', 'Mail');
-const cfg = store.get('settings', {}), saved = store.get('accounts', []), learned = store.get('spam', {});
+const cfg = store.get('settings', {}), saved = store.get('accounts', []), learned = store.get('spam', {}), last = store.get('last', {});
 for (const [k, v] of Object.entries({ images: false, notify: true, spam: true, safe: [], known: [] })) if (typeof cfg[k] !== typeof v) cfg[k] = v;
 const spam = require('./lib/spam')(learned), accounts = new Map(), verdicts = new Map(), deep = new Set(), files = new Map(), asks = new Map(), secrets = new Map();
 let win = null, lang = 'en', shown = null, nextAsk = 1, updateTo = '', quitting = false, lastSearch = [];
@@ -30,7 +30,9 @@ const keep = (c, pass) => { secrets.set(c.id, pass); if (canKeep() && safeStorag
 function launch(c) {
   const a = Account({ config: c, secret: () => secretOf(c), test: !!TEST, onChange: () => { judgeSoon(); push(); }, onState: () => push(), onNew: (l) => arrived(a, l) }); accounts.set(c.id, a); if (secretOf(c)) a.start().catch(() => {}); else a.missing = true; return a;
 }
-async function arrived(a, l) { for (const m of l.slice(0, 5)) await judge(m).catch(() => {}); push(); const ok = l.filter((m) => !hidden(m)); if (!ok.length || !cfg.notify || (win && win.isFocused()) || !Notification.isSupported()) return; const m = ok[0], n = new Notification({ title: ok.length > 1 ? T('Nowe wiadomości: {n}', { n: ok.length }) : m.from.name || m.from.address, body: ok.length > 1 ? a.config.email : m.subject }); n.on('click', () => { win.show(); win.focus(); send('open', m.key); }); n.show(); }
+/* najnowsza znana wiadomość: po starcie w tle wiadomo, które są nowe */
+function noteTop(a) { const b = a.box('INBOX'); if (!b || !b.list.length) return; const uid = Math.max(...b.list.map((m) => m.uid)), was = last[a.id]; if (!was || was.uid !== uid || was.valid !== String(b.valid)) { last[a.id] = { uid, valid: String(b.valid) }; store.save('last'); } }
+async function arrived(a, l) { noteTop(a); for (const m of l.slice(0, 5)) await judge(m).catch(() => {}); push(); const ok = l.filter((m) => !hidden(m)); if (!ok.length || !cfg.notify || (win && win.isFocused()) || !Notification.isSupported()) return; const m = ok[0], n = new Notification({ title: ok.length > 1 ? T('Nowe wiadomości: {n}', { n: ok.length }) : m.from.name || m.from.address, body: ok.length > 1 ? a.config.email : m.subject }); globalThis.PakerNoteKey = m.key; n.on('click', () => { win.show(); win.focus(); send('open', m.key); }); n.show(); }
 
 /* ───── ocena ───── */
 const KEYSAFE = (m) => m.acc + '|' + (m.from.address || '') + '|' + m.subject + '|' + m.date;
@@ -123,4 +125,4 @@ else {
     if (!process.env.PAKER_TEST_OFFLINE) { setTimeout(refreshLists, 1500); setInterval(refreshLists, 3600e3); setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 12 * 3600e3); } setInterval(() => { for (const a of accounts.values()) if (a.info().state === 'ok') a.refresh('INBOX').catch(() => {}); }, 3 * 60e3);
   });
 }
-module.exports = { accounts, lists, cfg, state, window: () => win, shown: () => shown, openLink };
+module.exports = { last, arrived, noteTop, flush: () => store.flushAll(), accounts, lists, cfg, state, window: () => win, shown: () => shown, openLink };

@@ -1,0 +1,1 @@
+'use strict'; const a = (v, m) => { if (!v) throw new Error(m || 'assert'); }; module.exports = Object.assign(a, { ok: a, equal: (x, y, m) => a(x == y, m), strictEqual: (x, y, m) => a(x === y, m), deepStrictEqual() {} });

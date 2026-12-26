@@ -1,0 +1,9 @@
+'use strict';
+// Składa zasoby Androida z tych samych plików co program na komputer: node android/prepare.cjs
+const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process'), A = __dirname, D = path.join(A, '../desktop'), OUT = path.join(A, 'app/src/main/assets'), read = (f) => fs.readFileSync(f, 'utf8'), one = (s, a, b) => { if (s.split(a).length !== 2) throw new Error('Nie pasuje: ' + a); return s.replace(a, () => b); };
+fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(path.join(OUT, 'ui'), { recursive: true });
+for (const f of ['app.js', 'i18n.js', 'start.js', 'style.css', 'paker-theme.js', 'paker-ads.js', 'icon.png', 'anim.webp']) fs.copyFileSync(path.join(D, 'ui', f), path.join(OUT, 'ui', f));
+fs.copyFileSync(path.join(D, 'lib/oszustwa.js'), path.join(OUT, 'ui/oszustwa.js')); for (const f of ['bridge.js', 'android.css']) fs.copyFileSync(path.join(A, f), path.join(OUT, 'ui', f));
+let h = read(path.join(D, 'ui/index.html')); h = one(h, 'frame-src wiadomosc:', 'frame-src https://wiadomosc.paker.invalid'); h = one(h, 'initial-scale=1"', 'initial-scale=1,maximum-scale=1,viewport-fit=cover"'); h = one(h, '<link rel="stylesheet" href="style.css">', '<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="android.css">'); h = one(h, '<script src="../lib/oszustwa.js"></script>', '<script src="oszustwa.js"></script><script src="bridge.js"></script>');
+fs.writeFileSync(path.join(OUT, 'ui/index.html'), h); fs.writeFileSync(path.join(OUT, 'engine.html'), '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'"><script src="engine.js"></script>');
+execFileSync(process.execPath, [path.join(A, 'engine/build.mjs'), path.join(OUT, 'engine.js')], { stdio: 'inherit' }); console.log('Zasoby gotowe');
