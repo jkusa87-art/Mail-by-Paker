@@ -212,8 +212,18 @@ class Engine private constructor(private val app: Context) {
 /** Odczyt odpowiedzi DNS: nazwy serwerów z rekordów MX. */
 object Mx {
     fun parse(a: ByteArray): List<String> {
-        fun u8(i: Int) = a[i].toInt() and 255; fun u16(i: Int) = u8(i) shl 8 or u8(i + 1)
-        fun name(at: Int): Pair<String, Int> { val s = ArrayList<String>(); var i = at; var end = -1; var hops = 0; while (true) { val n = u8(i); if (n == 0) { i++; break }; if (n >= 192) { if (end < 0) end = i + 2; i = (n and 63 shl 8) or u8(i + 1); if (++hops > 20) error("pętla"); continue }; s.add(String(a, i + 1, n, Charsets.US_ASCII)); i += n + 1 }; return s.joinToString(".") to (if (end < 0) i else end) }
+        fun u8(i: Int): Int = a[i].toInt() and 255
+        fun u16(i: Int): Int = (u8(i) shl 8) or u8(i + 1)
+        fun name(at: Int): Pair<String, Int> {
+            val s = ArrayList<String>(); var i = at; var end = -1; var hops = 0
+            while (true) {
+                val n = u8(i)
+                if (n == 0) { i++; break }
+                if (n >= 192) { if (end < 0) end = i + 2; i = ((n and 63) shl 8) or u8(i + 1); if (++hops > 20) error("pętla"); continue }
+                s.add(String(a, i + 1, n, Charsets.US_ASCII)); i += n + 1
+            }
+            return s.joinToString(".") to (if (end < 0) i else end)
+        }
         var i = 12; repeat(u16(4)) { i = name(i).second + 4 }; val out = ArrayList<Pair<Int, String>>()
         repeat(u16(6)) { i = name(i).second; val type = u16(i); val len = u16(i + 8); i += 10; if (type == 15) out.add(u16(i) to name(i + 2).first.lowercase()); i += len }
         return out.sortedBy { it.first }.map { it.second }.filter { Regex("[a-z0-9.-]{3,253}").matches(it) }
