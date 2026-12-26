@@ -41,11 +41,12 @@ class MainActivity : Activity() {
         engine = Engine.get(this); engine.window = this
         web = WebView(this); stage = FrameLayout(this); val fill = ViewGroup.LayoutParams.MATCH_PARENT
         (engine.view.parent as? ViewGroup)?.removeView(engine.view); engine.view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS; engine.view.isFocusable = false
-        stage.addView(engine.view, FrameLayout.LayoutParams(1, 1)); stage.addView(web, FrameLayout.LayoutParams(fill, fill)) // silnik pod oknem, żeby Android nie spowalniał jego zegarów
+        stage.addView(engine.view, FrameLayout.LayoutParams(1, 1)); stage.addView(PakerEdge.wrap(this, web), FrameLayout.LayoutParams(fill, fill)) // silnik pod oknem, żeby Android nie spowalniał jego zegarów
         web.setBackgroundColor(Color.TRANSPARENT); web.overScrollMode = View.OVER_SCROLL_NEVER
         web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; allowContentAccess = false; textZoom = 100; setSupportZoom(false); setSupportMultipleWindows(true); setNeedInitialFocus(false) }
         web.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean { val u = r.url.toString(); if (r.isForMainFrame && u.substringBefore('#') == home) return false; if (Regex("^(https?|mailto):", RegexOption.IGNORE_CASE).containsMatchIn(u) && r.url.host != HOST) link(u); return true }
+            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean { val u = r.url.toString(); if (if (r.isForMainFrame) u.substringBefore('#') == home else r.url.host == HOST) return false; // okno programu i ramka z wiadomością
+                if (Regex("^(https?|mailto):", RegexOption.IGNORE_CASE).containsMatchIn(u) && r.url.host != HOST) link(u); return true }
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
                 val u = r.url; if (u.host != HOST) return if ((r.requestHeaders["Accept"] ?: "").startsWith("text/html") && u.scheme != "file") empty(403) else null
                 val p = engine.pages[u.path ?: ""] ?: return empty(404); val h = HashMap<String, String>(); h["X-Content-Type-Options"] = "nosniff"; h["Referrer-Policy"] = "no-referrer"; h["Cache-Control"] = "no-store"; if (p.mime == "text/html") h["Content-Security-Policy"] = p.csp.ifEmpty { "sandbox; default-src 'none'" }
@@ -62,10 +63,12 @@ class MainActivity : Activity() {
             }
         }
         web.addJavascriptInterface(Ui(), "PakerUi"); web.addJavascriptInterface(PakerFolder.Js(this), "PakerFolderAndroid")
-        val outer = FrameLayout(this); outer.addView(PakerEdge.wrap(this, stage), FrameLayout.LayoutParams(fill, fill))
+        val outer = FrameLayout(this); outer.addView(stage, FrameLayout.LayoutParams(fill, fill))
         outer.setOnApplyWindowInsetsListener { v, i ->
-            if (Build.VERSION.SDK_INT >= 30) { val x = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime()); v.setPadding(x.left, x.top, x.right, x.bottom) }
-            i
+            if (Build.VERSION.SDK_INT < 30) i else {
+                val all = WindowInsets.Type.systemBars() or WindowInsets.Type.ime(); val x = i.getInsets(all); v.setPadding(x.left, x.top, x.right, x.bottom)
+                WindowInsets.Builder(i).setInsets(all, android.graphics.Insets.NONE).build() // miejsce na belki jest już odjęte: strona nie może odjąć go drugi raz
+            }
         }
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         setContentView(outer)
