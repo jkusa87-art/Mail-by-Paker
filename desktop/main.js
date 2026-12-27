@@ -109,7 +109,8 @@ function createWindow() {
   win = new BrowserWindow({ width: 1240, height: 800, minWidth: 420, minHeight: 420, title: I18N.APP[lang], icon: path.join(__dirname, 'build', 'icon.png'), autoHideMenuBar: true, backgroundColor: '#eef1f6', webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true } });
   const c = win.webContents; win.on('page-title-updated', (e) => e.preventDefault());
   c.setWindowOpenHandler(({ url }) => { openLink(url); return { action: 'deny' }; }); c.on('will-navigate', (e) => { if (e.url.split(/[?#]/)[0] !== UI) e.preventDefault(); });
-  c.on('will-frame-navigate', (e) => { if (e.isMainFrame || /^wiadomosc:/.test(e.url)) return; e.preventDefault(); openLink(e.url); }); c.on('update-target-url', (e, u) => send('hover', /^(https?|mailto):/i.test(u) ? u.slice(0, 300) : ''));
+  c.on('will-frame-navigate', (e) => { if (e.isMainFrame || /^(wiadomosc:|https:\/\/pakersoft\.com\/pomoc\/)/.test(e.url)) return; // treść wiadomości i instrukcja „Jak to działa”
+    e.preventDefault(); openLink(e.url); }); c.on('update-target-url', (e, u) => send('hover', /^(https?|mailto):/i.test(u) ? u.slice(0, 300) : ''));
   c.on('context-menu', (e, p) => { const m = []; for (const s of p.dictionarySuggestions || []) m.push({ label: s, click: () => c.replaceMisspelling(s) }); if (p.isEditable) m.push({ label: T('Wytnij'), role: 'cut', enabled: p.editFlags.canCut }); if (p.isEditable || p.selectionText) m.push({ label: T('Kopiuj'), role: 'copy', enabled: p.editFlags.canCopy }); if (p.isEditable) m.push({ label: T('Wklej'), role: 'paste' }); if (m.length) Menu.buildFromTemplate(m).popup({ window: win }); });
   win.on('closed', () => { win = null; }); win.loadURL(UI);
 }
