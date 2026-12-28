@@ -1,0 +1,10 @@
+const tls=require('tls'),net=require('net'),dns=require('dns').promises,{ImapFlow}=require('../desktop/node_modules/imapflow'),nm=require('../desktop/node_modules/nodemailer');
+const H=process.env.H||'poczta.interia.pl';const L=(...a)=>console.log(process.versions.electron?'ELECTRON':'NODE',...a);
+const t=(port,opt={})=>new Promise(r=>{const s=tls.connect({host:H,port,servername:H,timeout:15000,...opt},()=>{L(port,JSON.stringify(opt),'TLS OK',s.getProtocol(),s.getCipher().name,s.getPeerCertificate().subject.CN,s.getPeerCertificate().subjectaltname,s.getPeerCertificate().valid_to);s.once('data',d=>{L(port,'>',String(d).trim());s.destroy();r()})});s.on('error',e=>{L(port,JSON.stringify(opt),'BŁĄD',e.code,e.message);r()});s.on('timeout',()=>{L(port,'timeout');s.destroy();r()});s.on('close',()=>r())});
+(async()=>{L(process.version,process.versions.openssl);for(const f of ['resolve4','resolve6','resolveMx'])try{L(f,JSON.stringify(await dns[f](f==='resolveMx'?'interia.pl':H)))}catch(e){L(f,e.code)}
+for(const p of [993,465])await t(p);await t(993,{maxVersion:'TLSv1.2'});
+for(const ci of [{name:'Mail by Paker',vendor:'PakerSoft'},false]){const log=[];const g=l=>o=>log.push(l+' '+JSON.stringify(o,(k,v)=>k==='cid'?undefined:v).slice(0,400));
+ const c=new ImapFlow({host:H,port:993,secure:true,auth:{user:'nie-ma-takiego-konta-paker-test@interia.pl',pass:'proba-polaczenia'},clientInfo:ci||undefined,logger:{debug:g('d'),info:g('i'),warn:g('w'),error:g('e')},connectionTimeout:20000,greetingTimeout:15000});c.on('error',e=>L('zdarzenie error',e.code,e.message));
+ try{await c.connect();L('zalogowano?!')}catch(e){L('IMAP',JSON.stringify({code:e.code,msg:e.message,af:e.authenticationFailed,rt:e.responseText,rs:e.responseStatus,src:e.serverResponseCode}))}L(log.join('\n   '));try{c.close()}catch{}}
+for(const [port,secure] of [[465,true],[587,false]]){try{await nm.createTransport({host:H,port,secure,requireTLS:!secure,auth:{user:'nie-ma-takiego-konta-paker-test@interia.pl',pass:'proba-polaczenia'},connectionTimeout:20000}).verify();L('?')}catch(e){L('SMTP',port,e.code,e.message,e.responseCode)}}
+process.exit(0)})();
