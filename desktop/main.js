@@ -1,16 +1,17 @@
 'use strict';
 // Bezpieczna Poczta by Paker – program na Windows i Linuksa (Electron). Łączy się tylko z serwerami poczty użytkownika; wiadomości ocenia na komputerze.
-const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, net, protocol, safeStorage, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, net, protocol, safeStorage, session, shell } = require('electron');
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), { pathToFileURL } = require('url');
-const I18N = require('./ui/i18n'), G = require('./lib/guard'), { scan, RISKY } = require('./lib/scan'), Providers = require('./lib/providers'), Account = require('./lib/account');
+const I18N = require('./ui/i18n'), G = require('./lib/guard'), { scan, RISKY } = require('./lib/scan'), Providers = require('./lib/providers'), Account = require('./lib/account'), { threads } = require('./lib/threads'), Unsub = require('./lib/unsub'), Outbox = require('./lib/outbox');
 if (['remote-debugging-port', 'remote-debugging-pipe', 'remote-debugging-address', 'remote-allow-origins', 'inspect', 'inspect-brk', 'load-extension', 'disable-web-security'].some((x) => app.commandLine.hasSwitch(x))) { console.error('Niedozwolony przełącznik'); process.exit(3); } // nikt nie odczyta poczty przez port debugowania
-const TEST = process.env.PAKER_TEST_DIR; if (TEST) { app.setPath('userData', TEST); app.setPath('desktop', TEST); }
+const ANDROID = process.platform === 'android', WIN = process.platform === 'win32', QUIET = process.argv.includes('--w-tle');
+const TEST = process.env.PAKER_TEST_DIR, UNDO = (TEST && +process.env.PAKER_TEST_UNDO) || 8000; if (TEST) { app.setPath('userData', TEST); app.setPath('desktop', TEST); }
 app.commandLine.appendSwitch('dns-prefetch-disable');
 protocol.registerSchemesAsPrivileged([{ scheme: 'wiadomosc', privileges: { standard: true, secure: true } }]);
 const UI = pathToFileURL(path.join(__dirname, 'ui', 'index.html')).href, REPO = 'jkusa87-art/Mail-by-Paker';
 const store = require('./lib/store')(app.getPath('userData')), saveDir = require('./lib/paker-folder')('Poczta', 'Mail');
 const cfg = store.get('settings', {}), saved = store.get('accounts', []), learned = store.get('spam', {}), last = store.get('last', {});
-for (const [k, v] of Object.entries({ images: false, notify: true, spam: true, safe: [], known: [], blocked: {} })) if (typeof cfg[k] !== typeof v) cfg[k] = v;
+for (const [k, v] of Object.entries({ images: false, notify: true, spam: true, threads: true, tray: WIN, trayTold: false, safe: [], known: [], blocked: {} })) if (typeof cfg[k] !== typeof v) cfg[k] = v;
 const spam = require('./lib/spam')(learned), accounts = new Map(), verdicts = new Map(), deep = new Set(), files = new Map(), asks = new Map(), secrets = new Map();
 let win = null, lang = 'en', shown = null, nextAsk = 1, updateTo = '', quitting = false, lastSearch = [];
 const T = (k, v) => I18N.t(lang, k, v), send = (n, d) => { if (win && !win.isDestroyed()) win.webContents.send('ui', n, d); }, say = (t) => send('toast', t);
@@ -28,8 +29,10 @@ const canKeep = () => !!TEST || (safeStorage.isEncryptionAvailable() && (process
 const secretOf = (c) => { if (secrets.has(c.id)) return secrets.get(c.id); try { return c.secret ? safeStorage.decryptString(Buffer.from(c.secret, 'base64')) : ''; } catch { return ''; } };
 const keep = (c, pass) => { secrets.set(c.id, pass); if (canKeep() && safeStorage.isEncryptionAvailable()) c.secret = safeStorage.encryptString(pass).toString('base64'); else delete c.secret; };
 function launch(c) {
-  const a = Account({ config: c, secret: () => secretOf(c), test: !!TEST, onChange: () => { judgeSoon(); push(); }, onState: () => push(), onNew: (l) => arrived(a, l) }); accounts.set(c.id, a); if (secretOf(c)) a.start().catch(() => {}); else a.missing = true; return a;
+  const a = Account({ config: c, secret: () => secretOf(c), test: !!TEST, onChange: () => { judgeSoon(); push(); }, onState: () => { if (a.info().state === 'ok') pullSent(a); push(); }, onNew: (l) => arrived(a, l) }); accounts.set(c.id, a); if (secretOf(c)) a.start().catch(() => {}); else a.missing = true; return a;
 }
+/* Rozmowy potrzebują też Wysłanych: pobieramy je po połączeniu i co kilka minut (na telefonie tylko przy otwartym programie). */
+const sentAt = new Map(); async function pullSent(a, now) { const p = a.pathOf('sent'); if ((!cfg.threads && !now) || !p || (ANDROID && !(win && win.isFocused())) || (!now && Date.now() - (sentAt.get(a.id) || 0) < 150e3)) return; sentAt.set(a.id, Date.now()); try { await a.refresh(p); push(); } catch { sentAt.delete(a.id); } }
 /* najnowsza znana wiadomość: po starcie w tle wiadomo, które są nowe */
 function noteTop(a) { const b = a.box('INBOX'); if (!b || !b.list.length) return; const uid = Math.max(...b.list.map((m) => m.uid)), was = last[a.id]; if (!was || was.uid !== uid || was.valid !== String(b.valid)) { last[a.id] = { uid, valid: String(b.valid) }; store.save('last'); } }
 /* Nadawcy oznaczeni jako spam: nowe wiadomości od nich same trafiają do folderu Spam. Starszych, które już były w Odebranych, nie ruszamy. */
@@ -40,7 +43,7 @@ async function block(m) { // zwraca adres, jeśli nadawca trafił na listę
   cfg.blocked[a] = Date.now(); const k = Object.keys(cfg.blocked); if (k.length > 3000) delete cfg.blocked[k[0]]; store.save('settings'); return a;
 }
 const unblock = (a) => { a = String(a).toLowerCase(); if (Object.hasOwn(cfg.blocked, a)) { delete cfg.blocked[a]; store.save('settings'); } };
-async function arrived(a, l) { noteTop(a); await sweep(a); l = l.filter((m) => !isBlocked(m)); if (!l.length) return push(); for (const m of l.slice(0, 5)) await judge(m).catch(() => {}); push(); const ok = l.filter((m) => !hidden(m)); if (!ok.length || !cfg.notify || (win && win.isFocused()) || !Notification.isSupported()) return; const m = ok[0], n = new Notification({ title: ok.length > 1 ? T('Nowe wiadomości: {n}', { n: ok.length }) : m.from.name || m.from.address, body: ok.length > 1 ? a.config.email : m.subject }); globalThis.PakerNoteKey = m.key; n.on('click', () => { win.show(); win.focus(); send('open', m.key); }); n.show(); }
+async function arrived(a, l) { noteTop(a); await sweep(a); l = l.filter((m) => !isBlocked(m)); if (!l.length) return push(); for (const m of l.slice(0, 5)) await judge(m).catch(() => {}); push(); const ok = l.filter((m) => !hidden(m)); if (!ok.length || !cfg.notify || (win && win.isFocused()) || !Notification.isSupported()) return; const m = ok[0], n = new Notification({ title: ok.length > 1 ? T('Nowe wiadomości: {n}', { n: ok.length }) : m.from.name || m.from.address, body: ok.length > 1 ? a.config.email : m.subject }); globalThis.PakerNoteKey = m.key; n.on('click', () => { showWin(); send('open', m.key); }); n.show(); }
 
 /* ───── ocena ───── */
 const KEYSAFE = (m) => m.acc + '|' + (m.from.address || '') + '|' + m.subject + '|' + m.date;
@@ -52,10 +55,15 @@ async function judgeAll() { if (judging) return; judging = true; try { for (cons
 
 /* ───── widok ───── */
 const row = (m) => { const v = verdict(m); return { key: m.key, acc: m.acc, path: m.path, uid: m.uid, date: m.date, from: m.from, to: m.to, subject: m.subject, seen: m.seen, star: m.star, answered: m.answered, clip: m.files.length > 0, level: v.level, spam: !!v.spam }; };
+/* Rozmowa: wiadomości z tego folderu, Odebranych i Wysłanych tego konta. Podejrzane zostają w swoim folderze. */
+const useOf = (a, p) => (a.info().folders.find((f) => f.path === p) || {}).use || '', talkOk = (a, p) => cfg.threads && !/^(drafts|junk|trash)$/.test(useOf(a, p));
+function talks(a, p, m) { const sent = a.pathOf('sent'), got = [...new Set([p, 'INBOX', sent])].filter(Boolean).flatMap((x) => ((a.box(x) || {}).list || []).filter((m) => x !== 'INBOX' || !hidden(m))); return threads(m && !got.some((x) => x.key === m.key) ? [m, ...got] : got); }
+function talkRows(l) { const by = new Map(); return l.map((m) => { const a = accounts.get(m.acc), k = m.acc + '|' + m.path, r = row(m); if (!a || !talkOk(a, m.path)) return r; if (!by.has(k)) by.set(k, talks(a, m.path)); const t = by.get(k).get(m.key); return t && t.length > 1 ? { ...r, talk: t[t.length - 1].key, n: t.length, mine: useOf(a, t[0].path) === 'sent' } : r; }); }
+const talkOf = (m) => { const a = accounts.get(m.acc); if (!a || !talkOk(a, m.path)) return []; const t = talks(a, m.path, m).get(m.key) || []; return t.length > 1 ? t.map((x) => ({ ...row(x), me: useOf(a, x.path) === 'sent', here: x.path === m.path })) : []; };
 const inbox = () => [...accounts.values()].flatMap((a) => (a.box('INBOX') || { list: [] }).list);
-function view(v) { if (v === 'search') return { list: lastSearch.map(row) }; if (v === 'all' || v === 'sus') return { list: inbox().filter((m) => hidden(m) === (v === 'sus')).sort((x, y) => y.date - x.date).map(row), more: v === 'all' && [...accounts.values()].some((a) => { const b = a.box('INBOX'); return b && b.list.length < b.total; }) }; const [id, ...p] = v.split('|'), a = accounts.get(id), b = a && a.box(p.join('|')); return b ? { list: b.list.filter((m) => p.join('|') !== 'INBOX' || !hidden(m)).map(row), more: b.list.length < b.total } : { list: null }; }
-let current = 'all', pushT = 0; const push = () => { if (!pushT) pushT = setTimeout(() => { pushT = 0; send('state', state()); }, 60); };
-function state() { const all = inbox(), un = (l) => l.filter((m) => !m.seen).length; return { accounts: [...accounts.values()].map((a) => ({ ...a.info(), ...(a.missing ? { state: 'auth', error: 'auth' } : {}), unread: un(all.filter((m) => m.acc === a.id && !hidden(m))) })), unread: un(all.filter((m) => !hidden(m))), sus: all.filter(hidden).length, current, view: view(current) }; }
+function view(v) { if (v === 'out') return { list: [] }; if (v === 'search') return { list: lastSearch.map(row) }; if (v === 'all' || v === 'sus') return { list: (v === 'sus' ? (l) => l.map(row) : talkRows)(inbox().filter((m) => hidden(m) === (v === 'sus')).sort((x, y) => y.date - x.date)), more: v === 'all' && [...accounts.values()].some((a) => { const b = a.box('INBOX'); return b && b.list.length < b.total; }) }; const [id, ...p] = v.split('|'), a = accounts.get(id), b = a && a.box(p.join('|')); return b ? { list: talkRows(b.list.filter((m) => p.join('|') !== 'INBOX' || !hidden(m))), more: b.list.length < b.total } : { list: null }; }
+let current = 'all', pushT = 0; const push = () => { if (!pushT) pushT = setTimeout(() => { pushT = 0; send('state', state()); drawTray(); }, 60); };
+function state() { const all = inbox(), un = (l) => l.filter((m) => !m.seen).length; return { accounts: [...accounts.values()].map((a) => ({ ...a.info(), ...(a.missing ? { state: 'auth', error: 'auth' } : {}), unread: un(all.filter((m) => m.acc === a.id && !hidden(m))) })), unread: un(all.filter((m) => !hidden(m))), sus: all.filter(hidden).length, current, view: view(current), outbox: outbox ? outbox.list().map(outRow) : [], talk: shown ? { key: shown.m.key, l: talkOf(shown.m) } : null }; }
 const byKey = (k) => { const [id, ...r] = String(k).split('|'), uid = +r.pop(), a = accounts.get(id), m = a && (a.find(r.join('|'), uid) || lastSearch.find((x) => x.key === k)); return m ? { a, m } : null; };
 const group = (keys) => { const g = new Map(); for (const k of keys.slice(0, 500)) { const x = byKey(k); if (x) { const id = x.a.id + '|' + x.m.path; if (!g.has(id)) g.set(id, { a: x.a, path: x.m.path, list: [] }); g.get(id).list.push(x.m); } } return [...g.values()]; };
 const FRAME = '<style>html{background:#fff;color:#18233a;font:15px/1.5 "Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere}body{margin:0;padding:14px 16px}img{max-width:100%;height:auto}pre{white-space:pre-wrap;font:inherit;margin:0}</style>', html = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -80,9 +88,39 @@ const human = (e) => (e.why === 'net' && WHY[e.cause] ? T('Brak połączenia z s
 const plain = (e) => ({ auth: T('Serwer odrzucił hasło. Sprawdź je i ustawienia skrzynki.'), net: T('Brak połączenia z serwerem poczty.'), cert: T('Certyfikat serwera jest nieprawidłowy. Nie wysłaliśmy hasła.') })[e.why || e.message] || String(e.message || e).slice(0, 200);
 const num = (x, d) => (Number.isInteger(+x) && +x > 0 && +x < 65536 ? +x : d), hostOk = (h) => (/^[a-z0-9.-]{1,253}$/i.test(h || '') ? h.toLowerCase() : '');
 
+/* ───── wysyłanie: cofnięcie i zaplanowane ───── */
+const canSeal = () => { try { return canKeep() && safeStorage.isEncryptionAvailable(); } catch { return false; } };
+const failText = (o) => (!o.error ? '' : o.error === 'unknown' ? T('Program został zamknięty w trakcie wysyłania. Sprawdź w Wysłanych, czy wiadomość wyszła, zanim wyślesz ją ponownie.') : o.error === 'account' ? T('Konta, z którego miała wyjść, nie ma już w programie.') : plain({ message: o.error }));
+const outRow = (o) => ({ id: o.id, acc: o.acc, kind: o.kind, at: o.at, to: o.mail.to || o.mail.cc || o.mail.bcc, subject: o.mail.subject, clip: o.files.length > 0, busy: !!o.busy, editing: !!o.editing, error: failText(o), wait: !!o.error && o.at > 0 });
+const outbox = Outbox({ dir: path.join(app.getPath('userData'), 'outbox'), store, canKeep: canSeal, seal: (s) => safeStorage.encryptString(s).toString('base64'), open: (s) => safeStorage.decryptString(Buffer.from(s, 'base64')), early: (e) => !!e.early, onChange: () => push(),
+  async deliver(o) {
+    const a = accounts.get(o.acc), m = o.mail; if (!a) throw Object.assign(new Error('account'), { why: 'account' }); await a.send({ ...m, files: o.files });
+    for (const x of [m.to, m.cc, m.bcc].join(',').toLowerCase().match(/[^\s@,;<>"]+@[^\s@,;<>"]+/g) || []) if (!cfg.known.includes(x)) cfg.known.push(x); cfg.known = cfg.known.slice(-3000); store.save('settings');
+    if (o.reply) { const x = byKey(o.reply); if (x) x.a.flag(x.m.path, [x.m.uid], '\\Answered', true).catch(() => {}); } say(T('Wysłano')); pullSent(a, true);
+  },
+  onFail(o) {
+    if (quitting) return; const text = T('Nie wysłano: {n}', { n: o.mail.subject || T('(bez tematu)') }); if (!(win && win.isVisible() && win.isFocused()) && Notification.isSupported()) { const n = new Notification({ title: text, body: failText(o) }); globalThis.PakerNoteKey = 'out'; n.on('click', () => { showWin(); send('go', 'out'); }); n.show(); }
+    ask({ text: text + '\n\n' + failText(o), yes: T('Edytuj'), no: T('Później') }).then((y) => { if (y && outbox.get(o.id)) send('edit', o.id); });
+  } });
+const LATER = () => T(ANDROID ? 'Android wyśle ją przy sprawdzaniu poczty w tle, zwykle do kilkunastu minut po wybranej porze. Telefon musi być włączony i mieć internet.' : 'Program musi wtedy działać, choćby w tle. Jeśli będzie wyłączony, wyśle ją zaraz po uruchomieniu.');
+
+/* ───── praca w tle: ikona przy zegarze ───── */
+let tray = null, trayKey = ''; const stay = () => !ANDROID && cfg.tray && accounts.size > 0;
+function showWin() { if (!win) createWindow(); if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+function drawTray() {
+  if (ANDROID || !app.isReady()) return; if (!stay()) { if (tray) { tray.destroy(); tray = null; trayKey = ''; if (win && !win.isVisible()) showWin(); } return; }
+  try { if (!tray) { const f = nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png')), i = nativeImage.createEmpty(); for (const s of [1, 1.25, 1.5, 2, 3]) { const n = Math.round(16 * s); i.addRepresentation({ scaleFactor: s, width: n, height: n, buffer: f.resize({ width: n, height: n, quality: 'best' }).toPNG() }); } tray = new Tray(process.platform === 'linux' ? f.resize({ width: 24, height: 24, quality: 'best' }) : i); tray.on('click', showWin); } } catch (e) { console.warn('Ikona', e.message); return; }
+  const un = inbox().filter((m) => !m.seen && !hidden(m)).length, key = lang + un; if (key === trayKey) return; trayKey = key; tray.setToolTip(I18N.APP[lang] + (un ? ' (' + un + ')' : ''));
+  tray.setContextMenu(Menu.buildFromTemplate([{ label: T('Otwórz'), click: showWin }, { label: T('Napisz'), click: () => { showWin(); send('compose', {}); } }, { type: 'separator' }, { label: T('Zakończ'), click: () => app.quit() }]));
+}
+const LOGIN = { name: 'PakerMail', path: process.execPath, args: ['--w-tle'] }, loginOn = () => { try { return WIN && app.getLoginItemSettings(LOGIN).openAtLogin; } catch { return false; } };
+const setLogin = (on) => { if (WIN && !(TEST && !process.env.PAKER_TEST_LOGIN)) app.setLoginItemSettings({ ...LOGIN, openAtLogin: on }); };
+
+/* Wypisanie tylko przy zwykłych wiadomościach: oszuście i spamerowi potwierdziłoby, że adres działa. */
+function unsubOf() { if (!shown) return null; const v = verdict(shown.m), a = accounts.get(shown.m.acc); if (!a || v.level || v.spam || isBlocked(shown.m) || /^(junk|sent|drafts)$/.test(useOf(a, shown.m.path))) return null; const u = Unsub.read(shown.body.unsub, shown.body.unsubPost, shown.m.auth || shown.body.auth, !!TEST); return u && u.url && scan({ from: {}, links: [{ href: u.url, text: '' }] }, lists).level === 2 ? null : u; }
 const COMMANDS = {
-  hello: (l) => { COMMANDS.lang(l); send('state', state()); return { cfg: pub(), update: updateTo, version: app.getVersion(), keep: canKeep() }; }, lang: (l) => { if (I18N.CODES.includes(l)) lang = l; if (win) win.setTitle(I18N.APP[lang]); }, state: () => state(),
-  view: (v) => { current = String(v); if (current.includes('|')) { const [id, ...p] = current.split('|'), a = accounts.get(id); if (a && !a.box(p.join('|'))) a.refresh(p.join('|')).then(push, (e) => { say(human(e)); push(); }); } push(); },
+  hello: (l) => { COMMANDS.lang(l); send('state', state()); return { cfg: pub(), update: updateTo, version: app.getVersion(), keep: canKeep() }; }, lang: (l) => { if (I18N.CODES.includes(l)) lang = l; if (win) win.setTitle(I18N.APP[lang]); drawTray(); }, state: () => state(),
+  view: (v) => { current = String(v); if (current.includes('|')) { const [id, ...p] = current.split('|'), a = accounts.get(id); if (a && !(a.box(p.join('|')) || { stale: true }).stale) { /* jest aktualne */ } else if (a) a.refresh(p.join('|')).then(push, (e) => { say(human(e)); push(); }); } push(); },
   refresh: async () => { const l = current.includes('|') ? [accounts.get(current.split('|')[0])] : [...accounts.values()]; await Promise.all(l.filter(Boolean).map((a) => (a.info().state === 'ok' ? a.refresh(current.includes('|') ? current.split('|').slice(1).join('|') : 'INBOX') : a.retry()).catch((e) => say(human(e))))); push(); },
   more: async () => { const v = current, l = v === 'all' ? [...accounts.values()].map((a) => [a, 'INBOX']) : [[accounts.get(v.split('|')[0]), v.split('|').slice(1).join('|')]]; await Promise.all(l.filter(([a]) => a).map(([a, p]) => a.refresh(p, true).catch((e) => say(human(e))))); push(); },
   find: async (q) => { q = String(q || '').trim().slice(0, 200); if (!q) { current = 'all'; return push(); } const r = await Promise.all([...accounts.values()].map((a) => a.search('INBOX', q).catch(() => []))); lastSearch = r.flat().sort((a, b) => b.date - a.date); for (const m of lastSearch) if (!verdicts.has(m.key)) rate(m); current = 'search'; push(); },
@@ -97,7 +135,14 @@ const COMMANDS = {
   open: async (k) => {
     const x = byKey(k); if (!x) return null; let b; try { b = await x.a.body(x.m.path, x.m.uid); } catch (e) { return { error: human(e) }; } const v = x.m.path === 'INBOX' || !/^(sent|drafts)$/.test((x.a.info().folders.find((f) => f.path === x.m.path) || {}).use) ? (rate(x.m, b), deep.add(x.m.key), verdict(x.m)) : { level: 0, why: [] };
     shown = { token: crypto.randomBytes(12).toString('hex'), m: x.m, body: b, images: cfg.images && !v.level && !v.spam }; if (!x.m.seen) x.a.flag(x.m.path, [x.m.uid], '\\Seen', true).catch(() => {}); push();
-    return { key: k, url: 'wiadomosc://w/' + shown.token, from: x.m.from, to: b.to, cc: b.cc, replyTo: b.replyTo, subject: x.m.subject, date: x.m.date, text: b.text.slice(0, 60000), messageId: b.messageId, references: b.references, level: v.level, spam: !!v.spam, why: v.why, star: x.m.star, me: x.a.config.email, remote: /(src|background)\s*=\s*["']?\s*https?:|url\(\s*["']?https?:/i.test(b.html), images: shown.images, use: (x.a.info().folders.find((f) => f.path === x.m.path) || {}).use || '', files: b.files.filter((f) => !(f.inline && f.cid && b.html.includes(f.cid))).map((f) => ({ i: f.i, name: f.name, size: f.data.length, risky: RISKY.test(f.name) || G.disguised(f.name) })) };
+    return { key: k, url: 'wiadomosc://w/' + shown.token, from: x.m.from, to: b.to, cc: b.cc, replyTo: b.replyTo, unsub: (unsubOf() || {}).kind || '', talk: talkOf(x.m), subject: x.m.subject, date: x.m.date, text: b.text.slice(0, 60000), messageId: b.messageId, references: b.references, level: v.level, spam: !!v.spam, why: v.why, star: x.m.star, me: x.a.config.email, remote: /(src|background)\s*=\s*["']?\s*https?:|url\(\s*["']?https?:/i.test(b.html), images: shown.images, use: (x.a.info().folders.find((f) => f.path === x.m.path) || {}).use || '', files: b.files.filter((f) => !(f.inline && f.cid && b.html.includes(f.cid))).map((f) => ({ i: f.i, name: f.name, size: f.data.length, risky: RISKY.test(f.name) || G.disguised(f.name) })) };
+  },
+  unsub: async () => {
+    const m = shown && shown.m, u = unsubOf(); if (!u) return false; const a = accounts.get(m.acc), n = m.from.name || m.from.address;
+    if (!(await ask({ text: T('Wypisać się z wiadomości od {n}?', { n }) + '\n\n' + (u.kind === 'post' ? T('Program wyśle prośbę do {h}.', { h: u.host }) : u.kind === 'mail' ? T('Program wyśle wiadomość na adres {h}.', { h: u.to }) : T('Otworzy się strona {h}.', { h: u.host })), yes: T('Wypisz się'), no: T('Anuluj') }))) return false;
+    const by = async (x) => { if (x.kind === 'page') { shell.openExternal(x.url).catch(() => {}); return false; } if (x.kind === 'mail') await a.send({ to: x.to, subject: x.subject, text: x.text, files: [] }); else { const r = await net.fetch(x.url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click', credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(25000) }); if (!r.ok) throw new Error('HTTP ' + r.status); } say(T('Wypisano. Kilka wiadomości może jeszcze przyjść.')); return true; };
+    try { return await by(u); } catch (e) { console.warn('Wypisanie', e.message); }
+    if (u.other && (await ask({ text: T('Nadawca nie przyjął prośby.') + '\n\n' + (u.other.kind === 'mail' ? T('Program wyśle wiadomość na adres {h}.', { h: u.other.to }) : T('Otworzy się strona {h}.', { h: u.other.host })), yes: T('Spróbuj inaczej'), no: T('Anuluj') }))) { try { return await by(u.other); } catch (e) { say(human(e)); } } else if (!u.other) say(T('Nadawca nie przyjął prośby.')); return false;
   },
   images: () => { if (!shown) return ''; shown.images = true; shown.token = crypto.randomBytes(12).toString('hex'); return 'wiadomosc://w/' + shown.token; }, closed: () => { shown = null; },
   flag: async (keys, f, on) => { const F = { seen: '\\Seen', star: '\\Flagged' }[f]; if (F) for (const g of group(keys)) await g.a.flag(g.path, g.list.map((m) => m.uid), F, !!on).catch((e) => say(human(e))); },
@@ -107,35 +152,46 @@ const COMMANDS = {
   forward: () => (shown ? shown.body.files.filter((f) => !f.inline).map((f) => { const id = crypto.randomUUID(); files.set(id, { filename: f.name, content: f.data }); return { id, name: f.name, size: f.data.length }; }) : []),
   send: async (o) => {
     const a = accounts.get(o.acc); if (!a) return { error: T('Najpierw dodaj konto.') }; const s = (x) => String(x || '').replace(/[\r\n]+/g, ' ').slice(0, 20000), all = [o.to, o.cc, o.bcc].map(s).join(','); if (!/[^\s@,;<]+@[^\s@,;>]+\.[^\s@,;>]+/.test(all)) return { error: T('Wpisz adres odbiorcy.') };
-    const list = (o.files || []).map((id) => files.get(id)).filter(Boolean).map((f) => (f.path ? { filename: f.filename, content: fs.readFileSync(f.path) } : f)), fix = (x) => s(x).replace(/;/g, ','); if (list.reduce((n, f) => n + f.content.length, 0) > 25e6) return { error: T('Załączniki są za duże. Większość skrzynek przyjmuje do 25 MB.') };
-    try { await a.send({ to: fix(o.to), cc: fix(o.cc), bcc: fix(o.bcc), subject: s(o.subject), text: String(o.text || ''), files: list, inReplyTo: s(o.inReplyTo), references: s(o.references) }); } catch (e) { return { error: e.message === 'adres' ? T('Wpisz adres odbiorcy.') : human(e) }; }
-    (o.files || []).forEach((id) => files.delete(id)); for (const x of all.toLowerCase().match(/[^\s@,;<>"]+@[^\s@,;<>"]+/g) || []) if (!cfg.known.includes(x)) cfg.known.push(x); cfg.known = cfg.known.slice(-3000); store.save('settings'); if (o.reply) { const x = byKey(o.reply); if (x) x.a.flag(x.m.path, [x.m.uid], '\\Answered', true).catch(() => {}); } say(T('Wysłano')); push(); return { ok: true };
+    const list = (o.files || []).map((id) => files.get(id)).filter(Boolean).map((f) => ({ filename: f.filename, content: f.path ? fs.readFileSync(f.path) : Buffer.from(f.content) })), fix = (x) => s(x).replace(/;/g, ','); if (list.reduce((n, f) => n + f.content.length, 0) > 25e6) return { error: T('Załączniki są za duże. Większość skrzynek przyjmuje do 25 MB.') };
+    const m = { to: fix(o.to), cc: fix(o.cc), bcc: fix(o.bcc), subject: s(o.subject), text: String(o.text || ''), inReplyTo: s(o.inReplyTo), references: s(o.references) }, at = +o.at || 0; try { if (!a.rcpt(m)) return { error: T('Wpisz adres odbiorcy.') }; } catch { return { error: T('Wpisz adres odbiorcy.') }; }
+    if (at && (at < Date.now() + 20e3 || at > Date.now() + 370 * 864e5)) return { error: T('Wybierz przyszłą datę i godzinę.') }; if (at && !canSeal()) return { error: T('Ten system nie ma bezpiecznego schowka, więc nie można tu zaplanować wysłania.') };
+    const n = outbox.add({ acc: o.acc, kind: at ? 'later' : 'undo', at: at || Date.now() + UNDO, mail: m, files: list, reply: o.reply ? String(o.reply) : '' }); if (!n) return { error: T('Nie udało się zapisać wiadomości.') };
+    (o.files || []).forEach((id) => files.delete(id)); if (o.out && outbox.get(o.out)) outbox.drop(o.out); if (at) say(T('Zaplanowano: {n}', { n: new Date(at).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' }) })); return { ok: true };
+  },
+  outbox: (what, id) => {
+    const o = outbox.get(String(id)); if (!o) return null; if (what === 'now') { outbox.now(o.id); return true; } if (what === 'drop') { if (!o.busy) outbox.drop(o.id); return true; }
+    if (what === 'ask') return ask({ text: T('Usunąć tę zaplanowaną wiadomość? Nie zostanie wysłana.'), yes: T('Usuń'), no: T('Anuluj') }).then((y) => { if (y && outbox.get(o.id) && !o.busy) outbox.drop(o.id); });
+    if (what === 'hold') { if (outbox.hold(o.id)) say(T('Wiadomość czeka w folderze Zaplanowane.')); return true; }
+    if (what === 'release') { if (outbox.release(o.id)) say(T('Pora już minęła. Wiadomość czeka w folderze Zaplanowane.')); return true; }
+    const undone = what === 'undo'; if (!undone && what !== 'edit') return null; if (undone && !outbox.hold(o.id)) return null; if (!outbox.edit(o.id)) return null; 
+    return { ...o.mail, acc: o.acc, reply: o.reply, out: o.id, undone, at: o.at, error: failText(o), files: o.files.map((f) => { const n = crypto.randomUUID(); files.set(n, f); return { id: n, name: f.filename, size: f.content.length }; }) };
   },
   save: async (i) => { const f = shown && shown.body.files[i]; if (!f) return; const bad = RISKY.test(f.name) || G.disguised(f.name), v = verdict(shown.m); if ((bad || v.level === 2) && !(await ask({ text: f.name + '\n\n' + T('Ten plik może uruchomić program i ukraść hasła. Zapisz go tylko, jeśli ufasz nadawcy i spodziewałeś się tego pliku.'), yes: T('Zapisz mimo to'), no: T('Anuluj') }))) return; const p = freeName(saveDir(), f.name); fs.writeFileSync(p, f.data); if (process.platform === 'win32') try { fs.writeFileSync(p + ':Zone.Identifier', '[ZoneTransfer]\r\nZoneId=3\r\n'); } catch { /* dysk bez NTFS */ } say(T('Zapisano: {n}', { n: path.basename(p) })); if (!TEST) shell.showItemInFolder(p); },
   unblock: (a) => { unblock(a); push(); return pub(); },
-  answer: (id, v) => { const f = asks.get(id); if (f) { asks.delete(id); f(v === true); } }, link: (u) => openLink(String(u)), cfg: (k, v) => { if (['images', 'notify', 'spam'].includes(k) && typeof v === 'boolean') { cfg[k] = v; store.save('settings'); if (k === 'spam') { verdicts.clear(); deep.clear(); judgeSoon(); } } return pub(); },
+  answer: (id, v) => { const f = asks.get(id); if (f) { asks.delete(id); f(v === true); } }, link: (u) => openLink(String(u)), cfg: (k, v) => { if (k === 'login' && typeof v === 'boolean') { setLogin(v); if (v && !cfg.tray) { cfg.tray = true; store.save('settings'); } drawTray(); } if (['images', 'notify', 'spam', 'threads', 'tray'].includes(k) && typeof v === 'boolean') { cfg[k] = v; store.save('settings'); if (k === 'tray') { if (!v && loginOn()) setLogin(false); drawTray(); } if (k === 'threads') { if (v) for (const a of accounts.values()) if (a.info().state === 'ok') pullSent(a, true); push(); } if (k === 'spam') { verdicts.clear(); deep.clear(); judgeSoon(); } } return pub(); },
 };
-const pub = () => ({ images: cfg.images, notify: cfg.notify, spam: cfg.spam, blocked: Object.keys(cfg.blocked).sort() });
+const pub = () => ({ images: cfg.images, notify: cfg.notify, spam: cfg.spam, threads: cfg.threads, tray: ANDROID ? null : cfg.tray, login: WIN ? loginOn() : null, canLater: canSeal(), laterNote: LATER(), blocked: Object.keys(cfg.blocked).sort() });
 ipcMain.handle('ui', (e, cmd, ...a) => (win && e.sender === win.webContents && e.senderFrame === e.sender.mainFrame && e.senderFrame.url.split(/[?#]/)[0] === UI && Object.hasOwn(COMMANDS, cmd) ? COMMANDS[cmd](...a) : null));
 function createWindow() {
-  win = new BrowserWindow({ width: 1240, height: 800, minWidth: 420, minHeight: 420, title: I18N.APP[lang], icon: path.join(__dirname, 'build', 'icon.png'), autoHideMenuBar: true, backgroundColor: '#eef1f6', webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true } });
+  win = new BrowserWindow({ show: !(QUIET && stay() && !tray), width: 1240, height: 800, minWidth: 420, minHeight: 420, title: I18N.APP[lang], icon: path.join(__dirname, 'build', 'icon.png'), autoHideMenuBar: true, backgroundColor: '#eef1f6', webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true } });
   const c = win.webContents; win.on('page-title-updated', (e) => e.preventDefault());
   c.setWindowOpenHandler(({ url }) => { openLink(url); return { action: 'deny' }; }); c.on('will-navigate', (e) => { if (e.url.split(/[?#]/)[0] !== UI) e.preventDefault(); });
   c.on('will-frame-navigate', (e) => { if (e.isMainFrame || /^(wiadomosc:|https:\/\/pakersoft\.com\/pomoc\/)/.test(e.url)) return; // treść wiadomości i instrukcja „Jak to działa”
     e.preventDefault(); openLink(e.url); }); c.on('update-target-url', (e, u) => send('hover', /^(https?|mailto):/i.test(u) ? u.slice(0, 300) : ''));
   c.on('context-menu', (e, p) => { const m = []; for (const s of p.dictionarySuggestions || []) m.push({ label: s, click: () => c.replaceMisspelling(s) }); if (p.isEditable) m.push({ label: T('Wytnij'), role: 'cut', enabled: p.editFlags.canCut }); if (p.isEditable || p.selectionText) m.push({ label: T('Kopiuj'), role: 'copy', enabled: p.editFlags.canCopy }); if (p.isEditable) m.push({ label: T('Wklej'), role: 'paste' }); if (m.length) Menu.buildFromTemplate(m).popup({ window: win }); });
-  win.on('closed', () => { win = null; }); win.loadURL(UI);
+  win.on('close', (e) => { if (quitting || !stay() || !tray) return; e.preventDefault(); win.hide(); if (!cfg.trayTold) { cfg.trayTold = true; store.save('settings'); if (Notification.isSupported()) { const n = new Notification({ title: I18N.APP[lang], body: T('Program działa dalej w tle i sprawdza pocztę. Znajdziesz go przy zegarze, a wyłączysz to w ustawieniach.') }); n.on('click', showWin); n.show(); } } });
+  win.on('session-end', () => { store.flushAll(); }); win.on('closed', () => { win = null; }); win.loadURL(UI);
 }
 const mailto = (argv) => { const u = argv.slice(1).find((x) => /^mailto:/i.test(x)); if (u) setTimeout(() => openLink(u), 800); };
 async function checkUpdate() { try { const v = JSON.parse(await fetchText(`https://api.github.com/repos/${REPO}/releases/latest`)).tag_name.replace(/^v/, ''), n = (s) => s.split('.').reduce((a, x) => a * 1000 + (+x || 0), 0); if (/^\d+\.\d+\.\d+$/.test(v) && n(v) > n(app.getVersion())) { updateTo = v; send('update', v); } } catch { /* bez sieci */ } }
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  Menu.setApplicationMenu(null); app.on('second-instance', (e, argv) => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } mailto(argv); }); app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', (e) => { store.flushAll(); if (quitting) return; quitting = true; e.preventDefault(); Promise.all([...accounts.values()].map((a) => a.stop())).finally(() => app.quit()); });
+  Menu.setApplicationMenu(null); app.on('second-instance', (e, argv) => { if (!argv.includes('--w-tle')) showWin(); mailto(argv); }); app.on('window-all-closed', () => app.quit());
+  app.on('before-quit', (e) => { store.flushAll(); if (quitting) return; quitting = true; e.preventDefault(); Promise.race([outbox.flush().catch(() => {}), new Promise((r) => setTimeout(r, 25000))]).then(() => { outbox.close(); return Promise.all([...accounts.values()].map((a) => a.stop())); }).finally(() => { store.flushAll(); app.quit(); }); });
   app.whenReady().then(() => {
     lang = I18N.code(app.getLocale()); protocol.handle('wiadomosc', serve); session.defaultSession.setPermissionRequestHandler((wc, p, cb) => cb(false)); session.defaultSession.setPermissionCheckHandler(() => false);
-    loadLists(); createWindow(); for (const c of saved) launch(c); mailto(process.argv);
-    if (!process.env.PAKER_TEST_OFFLINE) { setTimeout(refreshLists, 1500); setInterval(refreshLists, 3600e3); setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 12 * 3600e3); } setInterval(() => { for (const a of accounts.values()) if (a.info().state === 'ok') a.refresh('INBOX').catch(() => {}); }, 3 * 60e3);
+    loadLists(); for (const c of saved) launch(c); createWindow(); drawTray(); if (QUIET && !tray && win) win.show(); outbox.load(); mailto(process.argv);
+    if (!process.env.PAKER_TEST_OFFLINE) { setTimeout(refreshLists, 1500); setInterval(refreshLists, 3600e3); setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 12 * 3600e3); } setInterval(() => { for (const a of accounts.values()) if (a.info().state === 'ok') a.refresh('INBOX').then(() => pullSent(a), () => {}); }, 3 * 60e3);
   });
 }
-module.exports = { last, arrived, noteTop, flush: () => store.flushAll(), accounts, lists, cfg, state, window: () => win, shown: () => shown, openLink };
+module.exports = { outbox, pullSent, tray: () => tray, showWin, last, arrived, noteTop, flush: () => store.flushAll(), accounts, lists, cfg, state, window: () => win, shown: () => shown, openLink };

@@ -12,6 +12,6 @@ function links(html, text) {
 async function parse(raw) {
   const m = await PostalMime.parse(raw, { attachmentEncoding: 'arraybuffer', maxNestingDepth: 40 }), html = String(m.html || '').slice(0, 3e6), text = m.text && m.text.trim() ? String(m.text).slice(0, 1e6) : plain(html), head = (k) => { const x = (m.headers || []).find((h) => h.key === k); return x ? x.value : ''; };
   const files = (m.attachments || []).map((a, i) => ({ i, name: String(a.filename || 'plik-' + (i + 1)).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(-150), type: a.mimeType, cid: String(a.contentId || '').replace(/^<|>$/g, ''), inline: a.disposition === 'inline' || a.related, data: Buffer.from(a.content) }));
-  return { html, text, files, links: links(html, text), auth: head('authentication-results'), bulk: !!head('list-unsubscribe'), messageId: m.messageId || '', references: m.references || '', from: m.from || {}, to: m.to || [], cc: m.cc || [], replyTo: (m.replyTo || [])[0] || null, subject: m.subject || '', date: m.date || '' };
+  return { html, text, files, links: links(html, text), auth: head('authentication-results'), bulk: !!head('list-unsubscribe'), unsub: head('list-unsubscribe'), unsubPost: head('list-unsubscribe-post'), messageId: m.messageId || '', references: m.references || '', from: m.from || {}, to: m.to || [], cc: m.cc || [], replyTo: (m.replyTo || [])[0] || null, subject: m.subject || '', date: m.date || '' };
 }
 module.exports = { parse, plain, links };

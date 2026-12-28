@@ -4,7 +4,7 @@ ManifestDPIAware true
 !define APPNAME "Mail by Paker"
 !define EXE "Mail by Paker.exe"
 !ifndef VERSION
-  !define VERSION "0.12.0"
+  !define VERSION "0.13.0"
 !endif
 !ifndef SRCDIR
   !define SRCDIR "dist\win-unpacked"
@@ -378,6 +378,7 @@ Section "Uninstall"
   DeleteRegKey HKLM "Software\Clients\Mail\PakerMail"
   DeleteRegKey HKLM "Software\Classes\PakerMail.mailto"
   DeleteRegKey HKLM "Software\Paker\Mail"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "PakerMail" ; start z Windows
   !insertmacro PakerUsunSkroty "$INSTDIR\${EXE}" all
   !include "uninstall-files.nsh"
   Delete "$INSTDIR\license.txt"

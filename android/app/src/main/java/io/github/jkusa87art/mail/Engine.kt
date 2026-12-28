@@ -157,6 +157,7 @@ class Engine private constructor(private val app: Context) {
         @JavascriptInterface fun readBytes(p: String): String? = try { Base64.encodeToString(file(p)!!.readBytes(), Base64.NO_WRAP) } catch (e: Exception) { null }
         @JavascriptInterface fun write2(p: String, s: String): Boolean = try { file(p)!!.apply { parentFile?.mkdirs() }.writeText(s); true } catch (e: Exception) { false }
         @JavascriptInterface fun rename(a: String, b: String): Boolean = try { java.nio.file.Files.move(file(a)!!.toPath(), file(b)!!.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); true } catch (e: Exception) { false }
+        @JavascriptInterface fun remove(p: String): Boolean = try { file(p)!!.delete() } catch (e: Exception) { false }
         @JavascriptInterface fun stat(p: String): String { val f = file(p); return if (f != null && f.isFile) "${f.length()} ${f.lastModified()}" else "" }
         @JavascriptInterface fun save(name: String, d: String): Boolean {
             val data = Base64.decode(d, Base64.DEFAULT); val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
@@ -179,6 +180,15 @@ class Engine private constructor(private val app: Context) {
                 var url = URL(u); var body = ""; var code = 0
                 for (hop in 0..3) { if (url.protocol != "https" || url.host !in HOSTS) error("adres"); val c = url.openConnection() as HttpURLConnection; c.connectTimeout = 20000; c.readTimeout = 60000; c.instanceFollowRedirects = false; c.setRequestProperty("User-Agent", "Mail-by-Paker"); code = c.responseCode; if (code in 301..308 && code != 304) { url = URL(url, c.getHeaderField("Location")); c.disconnect(); continue }; if (code == 200) body = c.inputStream.use { i -> val o = java.io.ByteArrayOutputStream(); val b = ByteArray(65536); while (true) { val n = i.read(b); if (n < 0) break; o.write(b, 0, n); if (o.size() > 20_000_000) error("za duże") }; o.toString("UTF-8") }; c.disconnect(); break }
                 js("PakerHttp($id,$code,${q(body)})")
+            } catch (e: Exception) { js("PakerHttp($id,0,${q(e.javaClass.simpleName)})") }
+        }
+        /** Wypisanie z listy (RFC 8058), dopiero po zgodzie użytkownika: jeden krótki POST po https, bez przekierowań, ciasteczek i czytania odpowiedzi, nigdy do sieci domowej. */
+        @JavascriptInterface fun post(id: Int, u: String, d: String) = pool.execute {
+            try {
+                val url = URL(u); if (url.protocol != "https" || url.userInfo != null || d.length > 200) error("adres")
+                if (java.net.InetAddress.getAllByName(url.host).any { it.isLoopbackAddress || it.isAnyLocalAddress || it.isSiteLocalAddress || it.isLinkLocalAddress || it.isMulticastAddress || (it is java.net.Inet6Address && (it.address[0].toInt() and 0xfe) == 0xfc) }) error("sieć domowa")
+                val c = url.openConnection() as HttpURLConnection; c.requestMethod = "POST"; c.connectTimeout = 20000; c.readTimeout = 25000; c.instanceFollowRedirects = false; c.useCaches = false; c.doOutput = true; c.setRequestProperty("User-Agent", "Mail-by-Paker"); c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                c.outputStream.use { it.write(d.toByteArray()) }; val code = c.responseCode; c.disconnect(); js("PakerHttp($id,$code,'')")
             } catch (e: Exception) { js("PakerHttp($id,0,${q(e.javaClass.simpleName)})") }
         }
         /** Serwery poczty domeny (rekord MX), żeby rozpoznać firmową skrzynkę u Google albo Microsoftu. */
