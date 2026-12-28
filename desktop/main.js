@@ -66,7 +66,10 @@ async function openLink(u) {
   if ((bad || v.level) && !(await ask({ text: T(bad ? 'Ten link może prowadzić do oszustów. Nie podawaj tam haseł, kodów BLIK ani danych karty.' : 'Sprawdź adres, zanim otworzysz ten link.') + '\n\n' + cut(h), yes: T(bad ? 'Otwórz mimo to' : 'Otwórz'), no: T('Anuluj') }))) return; shell.openExternal(u).catch(() => {});
 }
 function freeName(dir, name) { const p = path.parse(name.replace(/^\.+/, '_')); let f = path.join(dir, p.base), n = 2; while (fs.existsSync(f)) f = path.join(dir, `${p.name} (${n++})${p.ext}`); return f; }
-const human = (e) => ({ auth: T('Serwer odrzucił hasło. Sprawdź je i ustawienia skrzynki.'), net: T('Brak połączenia z serwerem poczty.'), cert: T('Certyfikat serwera jest nieprawidłowy. Nie wysłaliśmy hasła.') })[e.why || e.message] || String(e.message || e).slice(0, 200);
+/* Brak połączenia opisujemy dokładnie: który serwer, na którym porcie i co zwykle jest przyczyną. */
+const WHY = { dns: 'Nie znaleziono tego serwera. Sprawdź internet i nazwę serwera.', silent: 'Serwer nie odpowiada. Połączenie może blokować antywirus, zapora, VPN albo router.', cut: 'Połączenie zostało nagle przerwane. Zwykle robi to antywirus, zapora albo VPN. Jeśli to nie to, sprawdź, czy w ustawieniach skrzynki na stronie jest włączony dostęp przez IMAP.' };
+const human = (e) => (e.why === 'net' && WHY[e.cause] ? T('Brak połączenia z serwerem poczty.') + ' ' + T(WHY[e.cause]) + ` (${e.where}${e.code ? ', ' + e.code : ''})` : plain(e));
+const plain = (e) => ({ auth: T('Serwer odrzucił hasło. Sprawdź je i ustawienia skrzynki.'), net: T('Brak połączenia z serwerem poczty.'), cert: T('Certyfikat serwera jest nieprawidłowy. Nie wysłaliśmy hasła.') })[e.why || e.message] || String(e.message || e).slice(0, 200);
 const num = (x, d) => (Number.isInteger(+x) && +x > 0 && +x < 65536 ? +x : d), hostOk = (h) => (/^[a-z0-9.-]{1,253}$/i.test(h || '') ? h.toLowerCase() : '');
 
 const COMMANDS = {
@@ -79,7 +82,7 @@ const COMMANDS = {
   add: async (o) => {
     const email = String(o.email || '').trim(), pass = String(o.pass || ''), imap = { host: hostOk(o.imap && o.imap.host), port: num(o.imap && o.imap.port, 993), user: String((o.imap && o.imap.user) || '') }, smtp = { host: hostOk(o.smtp && o.smtp.host), port: num(o.smtp && o.smtp.port, 465), user: String((o.smtp && o.smtp.user) || '') }; if (!pass || !imap.host || !smtp.host) return { error: T('Uzupełnij wszystkie pola.') };
     imap.secure = imap.port !== 143; smtp.secure = smtp.port === 465; if (TEST) { imap.secure = false; smtp.secure = false; } const old = saved.find((x) => x.email.toLowerCase() === email.toLowerCase()), c = { id: old ? old.id : crypto.randomBytes(6).toString('hex'), email, name: String(o.name || '').slice(0, 100), imap, smtp };
-    try { await Account({ config: c, secret: () => pass, test: !!TEST, onChange() {}, onNew() {}, onState() {} }).check(); } catch (e) { return { error: human(e), why: e.why }; }
+    try { await Account({ config: c, secret: () => pass, test: !!TEST, onChange() {}, onNew() {}, onState() {} }).check().then((r) => Object.assign(c, r)); } catch (e) { return { error: human(e), why: e.why }; }
     if (old) { const a = accounts.get(old.id); if (a) await a.stop(); saved.splice(saved.indexOf(old), 1, c); } else saved.push(c); keep(c, pass); store.save('accounts'); store.flushAll(); launch(c); push(); return { ok: true };
   },
   remove: async (id) => { const c = saved.find((x) => x.id === id); if (!c || !(await ask({ text: T('Usunąć konto {n} z programu? Wiadomości na serwerze zostaną.', { n: c.email }), yes: T('Usuń'), no: T('Anuluj') }))) return; const a = accounts.get(id); if (a) await a.stop(); accounts.delete(id); secrets.delete(id); saved.splice(saved.indexOf(c), 1); store.save('accounts'); current = 'all'; push(); },
