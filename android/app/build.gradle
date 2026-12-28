@@ -7,7 +7,7 @@ android {
         applicationId = 'io.github.jkusa87art.mail'
         minSdk = 26
         targetSdk = 36
-        // ta sama wersja co na komputerze (desktop/package.json): 0.11.0 -> 1100
+        // ta sama wersja co na komputerze (desktop/package.json): 0.11.0 -> 1102
         versionName = ver.join('.')
         versionCode = ver[0] * 10000 + ver[1] * 100 + ver[2]
     }

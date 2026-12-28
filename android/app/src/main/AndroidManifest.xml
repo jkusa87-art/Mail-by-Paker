@@ -14,5 +14,5 @@
         <activity android:name=".PakerFolderActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <service android:name=".CheckJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
-    <queries><intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent></queries>
+    <queries><package android:name="io.github.jkusa87art.pakermenedzer" /><intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent></queries>
 </manifest>

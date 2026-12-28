@@ -106,6 +106,17 @@ class MainActivity : Activity() {
 
     @Suppress("unused")
     inner class Ui {
+        @JavascriptInterface fun version(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
+        /** „Aktualizuj” przy nowej wersji: Menedżer aplikacji Paker instaluje sam; bez niego program otwiera plik z wydania. */
+        @JavascriptInterface fun openManager(): Boolean {
+            val p = "io.github.jkusa87art.pakermenedzer"; val i = packageManager.getLaunchIntentForPackage(p) ?: packageManager.getLeanbackLaunchIntentForPackage(p) ?: return false
+            runOnUiThread { try { startActivity(i) } catch (e: android.content.ActivityNotFoundException) { } }; return true
+        }
+        /** Tylko pliki i strona Paker: w tym oknie działa wyłącznie strona zapisana w programie. */
+        @JavascriptInterface fun openUrl(url: String) {
+            if (!url.startsWith("https://github.com/jkusa87-art/") && !url.startsWith("https://pakersoft.com/")) return
+            runOnUiThread { try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) } catch (e: android.content.ActivityNotFoundException) { } }
+        }
         @JavascriptInterface fun call(id: Int, json: String) { engine.call(id, json) }
         @JavascriptInterface fun ready() { runOnUiThread { ready = true; later.forEach { web.evaluateJavascript(it, null) }; later.clear(); Log.i(Engine.TAG, "okno gotowe") } }
         /** O zgodę na powiadomienia pytamy dopiero, gdy jest już jakieś konto. */

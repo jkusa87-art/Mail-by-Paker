@@ -61,7 +61,7 @@ function serve(req) { // treść wiadomości: bez skryptów, formularzy i obrazk
 const cut = (h) => (h.length > 60 ? '…' + h.slice(-60) : h);
 async function openLink(u) {
   if (/^mailto:/i.test(u)) { try { const x = new URL(u); send('compose', { to: decodeURIComponent(x.pathname), subject: x.searchParams.get('subject') || '', text: x.searchParams.get('body') || '' }); } catch { /* zły adres */ } return; }
-  let h; try { const x = new URL(u); if (!/^https?:$/.test(x.protocol)) return; h = x.hostname; } catch { return; } if (h === 'pakersoft.com') return void shell.openExternal(u);
+  let h; try { const x = new URL(u); if (!/^https?:$/.test(x.protocol)) return; h = x.hostname; } catch { return; } if (h === 'pakersoft.com' || u.startsWith('https://github.com/jkusa87-art/')) return void shell.openExternal(u);
   const v = shown ? verdict(shown.m) : { level: 0, why: [] }, bad = scan({ from: {}, links: [{ href: u, text: '' }] }, lists).level === 2 || v.level === 2;
   if ((bad || v.level) && !(await ask({ text: T(bad ? 'Ten link może prowadzić do oszustów. Nie podawaj tam haseł, kodów BLIK ani danych karty.' : 'Sprawdź adres, zanim otworzysz ten link.') + '\n\n' + cut(h), yes: T(bad ? 'Otwórz mimo to' : 'Otwórz'), no: T('Anuluj') }))) return; shell.openExternal(u).catch(() => {});
 }
