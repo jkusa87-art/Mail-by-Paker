@@ -1,3 +1,3 @@
-Dodawanie konta: gdy serwer poczty odpowiada, ale rozłącza się przy logowaniu, program próbuje jeszcze raz prostszym sposobem. Jeśli to nie pomoże, mówi, na czym się skończyło i co zrobić. Dla Interii jest dokładna podpowiedź, gdzie włączyć dostęp.
+Interia: podpowiedź przy dodawaniu konta mówi dokładnie, gdzie włączyć dostęp dla programów pocztowych, a przycisk otwiera tę stronę. Jeśli na komputerze przełącznik sam się cofa, zrób to na telefonie.
 
-Adding an account: if the mail server responds but disconnects during sign-in, the program tries again in a simpler way. If that does not help, it says where it stopped and what to do. For Interia there is an exact tip on where to turn on access.
+Interia: the tip shown while adding an account says exactly where to turn on access for mail programs, and a button opens that page. If the switch keeps turning itself off on a computer, do it on your phone.
