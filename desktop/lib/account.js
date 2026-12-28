@@ -3,13 +3,18 @@
 const { ImapFlow } = require('imapflow'), nodemailer = require('nodemailer'), Composer = require('nodemailer/lib/mail-composer'), { parse } = require('./parse');
 const USE = { '\\Inbox': 'inbox', '\\Sent': 'sent', '\\Drafts': 'drafts', '\\Junk': 'junk', '\\Trash': 'trash', '\\Archive': 'archive', '\\All': 'all' };
 const GUESS = [['sent', /^(sent|sent (items|messages|mail)|wysłane|elementy wysłane|wyslane)$/i], ['drafts', /^(drafts?|szkice|kopie robocze|robocze)$/i], ['junk', /^(spam|junk|junk (e-?)?mail|wiadomości[- ]śmieci|niechciane)$/i], ['trash', /^(trash|kosz|deleted|deleted (items|messages)|bin)$/i], ['archive', /^(archive|archiwum)$/i]];
+const NET = /ENOTFOUND|EAI_AGAIN|ECONN|ETIMEDOUT|EHOST|ENET|EPIPE|EPROTO|EACCES|ESOCKET|_TIMEOUT|NoConnection|closed|not available|timed? ?out/i;
+/* Dlaczego nie ma połączenia: zły adres, brak odpowiedzi albo przerwanie w trakcie. */
+const cause = (e) => { const s = (e && e.code) + ' ' + (e && e.message); return /ENOTFOUND|EAI_AGAIN/i.test(s) ? 'dns' : /ECONNRESET|EPIPE|EPROTO|NoConnection|closed|not available|disconnected/i.test(s) ? 'cut' : 'silent'; };
+/* Drugi szyfrowany port tego samego serwera. Część sieci i antywirusów blokuje tylko jeden z nich. */
+const other = (s) => s.alt || { 993: { port: 143, secure: false }, 143: { port: 993, secure: true }, 465: { port: 587, secure: false }, 587: { port: 465, secure: true } }[s.port];
 module.exports = function ({ config, secret, onChange, onNew, onState, test }) {
   const id = config.id, boxes = new Map(), bodies = new Map(); let client = null, folders = [], stopped = false, delay = 2000, timer = 0, state = 'connecting', error = '', starting = null;
   const set = (s, e = '') => { state = s; error = e; onState(); };
   const plainOk = test ? { tls: { rejectUnauthorized: false } } : {}; // certyfikat serwera jest zawsze sprawdzany; wyjątek tylko w testach
-  const imapOpts = () => ({ host: config.imap.host, port: config.imap.port, secure: config.imap.secure, doSTARTTLS: config.imap.secure ? undefined : test ? false : true, auth: { user: config.imap.user || config.email, pass: secret() }, logger: false, clientInfo: { name: 'Mail by Paker', vendor: 'PakerSoft' }, connectionTimeout: 20000, greetingTimeout: 15000, socketTimeout: 6 * 60e3, ...plainOk });
-  const smtp = () => nodemailer.createTransport({ host: config.smtp.host, port: config.smtp.port, secure: config.smtp.secure, requireTLS: !config.smtp.secure && !test, ignoreTLS: test && !config.smtp.secure, auth: { user: config.smtp.user || config.email, pass: secret() }, connectionTimeout: 20000, greetingTimeout: 15000, disableFileAccess: true, disableUrlAccess: true, ...plainOk });
-  const nice = (e) => { const s = String((e && (e.responseText || e.message)) || e); return e && (e.authenticationFailed || e.code === 'EAUTH') ? 'auth' : /ENOTFOUND|EAI_AGAIN|ECONN|ETIMEDOUT|EHOST|ENET|CONNECT_TIMEOUT|closed/i.test((e && e.code) + s) ? 'net' : /certificate|self.signed|altnames/i.test(s) ? 'cert' : s.slice(0, 200); };
+  const imapOpts = (srv = config.imap) => ({ host: srv.host, port: srv.port, secure: srv.secure, doSTARTTLS: srv.secure ? undefined : test ? false : true, auth: { user: config.imap.user || config.email, pass: secret() }, logger: false, clientInfo: { name: 'Mail by Paker', vendor: 'PakerSoft' }, connectionTimeout: 20000, greetingTimeout: 15000, socketTimeout: 6 * 60e3, ...plainOk });
+  const smtp = (srv = config.smtp) => nodemailer.createTransport({ host: srv.host, port: srv.port, secure: srv.secure, requireTLS: !srv.secure && !test, ignoreTLS: test && !srv.secure, auth: { user: config.smtp.user || config.email, pass: secret() }, connectionTimeout: 20000, greetingTimeout: 15000, disableFileAccess: true, disableUrlAccess: true, ...plainOk });
+  const nice = (e) => { const s = String((e && (e.responseText || e.message)) || e); return e && (e.authenticationFailed || e.code === 'EAUTH') ? 'auth' : NET.test((e && e.code) + s) ? 'net' : /certificate|self.signed|altnames/i.test(s) ? 'cert' : s.slice(0, 200); };
   function start() {
     if (stopped) return Promise.resolve(); if (starting) return starting; set('connecting');
     starting = (async () => {
@@ -43,7 +48,19 @@ module.exports = function ({ config, secret, onChange, onNew, onState, test }) {
     const sent = pathOf('sent'); if (sent && !/gmail|outlook|office365/.test(config.smtp.host)) { node.keepBcc = true; try { await lock(sent, (c) => c.append(sent, raw, ['\\Seen'])); boxes.delete(sent); } catch { /* wysłane, tylko bez kopii */ } }
   }
   async function search(path, q) { return lock(path, async (c) => { const u = (await c.search({ or: [{ subject: q }, { from: q }, { body: q }] }, { uid: true })) || [], out = []; if (u.length) for await (const m of c.fetch(u.slice(-100).join(','), Q, { uid: true })) out.push(row(path, m)); return out.sort((a, b) => b.date - a.date); }); }
-  async function check() { const c = new ImapFlow(imapOpts()); c.on('error', () => {}); try { await c.connect(); await c.logout(); } catch (e) { c.close(); throw Object.assign(new Error(nice(e)), { why: nice(e) }); } const t = smtp(); try { await t.verify(); } catch (e) { throw Object.assign(new Error(nice(e)), { why: nice(e) }); } finally { t.close(); } }
+  /* Sprawdza oba serwery przed zapisaniem konta. Gdy port nie działa, próbuje drugiego (też szyfrowanego) i zwraca ustawienia, które zadziałały. */
+  async function check() {
+    const tryImap = async (srv) => { const c = new ImapFlow({ ...imapOpts(srv), connectionTimeout: 12000 }); c.on('error', () => {}); try { await c.connect(); await c.logout().catch(() => {}); } finally { c.close(); } };
+    const trySmtp = async (srv) => { const t = smtp(srv); try { await t.verify(); } finally { t.close(); } };
+    const one = async (srv, f) => {
+      try { await f(srv); return srv; } catch (e) {
+        const w = nice(e), alt = w === 'net' && cause(e) !== 'dns' && other(srv);
+        if (alt) { const s2 = { ...srv, ...alt }; delete s2.alt; try { await f(s2); return s2; } catch (e2) { const w2 = nice(e2); if (w2 === 'auth') throw Object.assign(new Error(w2), { why: w2 }); } }
+        throw Object.assign(new Error(w), { why: w }, w === 'net' ? { cause: cause(e), where: srv.host + ':' + srv.port, code: String(e.code || '').slice(0, 40) } : {});
+      }
+    };
+    return { imap: await one(config.imap, tryImap), smtp: await one(config.smtp, trySmtp) };
+  }
   async function stop() { stopped = true; clearTimeout(timer); clearTimeout(idleT); const c = client; client = null; if (c) await Promise.race([c.logout().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]).then(() => c.close()); }
   return { id, config, start, stop, refresh, body, peek, flag, move, send, search, check, find, pathOf, retry: () => { clearTimeout(timer); delay = 2000; return start().catch(() => {}); }, box: (p) => boxes.get(p), info: () => ({ id, email: config.email, name: config.name || '', state, error, folders }) };
 };

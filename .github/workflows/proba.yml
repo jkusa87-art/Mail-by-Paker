@@ -13,7 +13,3 @@ jobs:
         with: { node-version: 22 }
       - run: cd desktop && npm ci
       - run: node proba/p.js
-      - if: runner.os == 'Windows'
-        run: cd proba && ELECTRON_ENABLE_LOGGING=1 ../desktop/node_modules/.bin/electron . 2>&1 | cat
-      - if: runner.os == 'Linux'
-        run: cd proba && xvfb-run -a ../desktop/node_modules/.bin/electron --no-sandbox . 2>&1 | cat
