@@ -6,6 +6,10 @@ const GUESS = [['sent', /^(sent|sent (items|messages|mail)|wysłane|elementy wys
 const NET = /ENOTFOUND|EAI_AGAIN|ECONN|ETIMEDOUT|EHOST|ENET|EPIPE|EPROTO|EACCES|ESOCKET|_TIMEOUT|NoConnection|closed|not available|timed? ?out/i;
 /* Dlaczego nie ma połączenia: zły adres, brak odpowiedzi albo przerwanie w trakcie. */
 const cause = (e) => { const s = (e && e.code) + ' ' + (e && e.message); return /ENOTFOUND|EAI_AGAIN/i.test(s) ? 'dns' : /ECONNRESET|EPIPE|EPROTO|NoConnection|closed|not available|disconnected/i.test(s) ? 'cut' : 'silent'; };
+/* Zapamiętuje tylko, na którym poleceniu skończyła się rozmowa z serwerem (nazwa polecenia, nigdy treść ani hasło). */
+const watch = () => { const at = { hello: false, cmd: '', in: false }, on = (o) => { if (!o) return; if (o.src === 's') at.hello = true; else if (o.src === 'auth') at.in = true; else if (o.src === 'c') { const m = /^\S+ ([A-Z]{2,20})\b/.exec(String(o.msg)); if (m) at.cmd = m[1]; } }; return { at, logger: { trace() {}, debug: on, info: on, warn() {}, error() {}, fatal() {} } }; };
+/* Prostsza rozmowa dla serwerów, które rozłączają się przy dodatkach: zwykłe LOGIN, bez ID, kompresji i rozszerzeń. */
+const dial = (o, simple) => { if (!simple) return new ImapFlow(o); const c = new ImapFlow({ ...o, auth: { ...o.auth, loginMethod: 'LOGIN' }, disableCompression: true, disableAutoEnable: true }); c.requestId = async () => ({}); return c; };
 /* Drugi szyfrowany port tego samego serwera. Część sieci i antywirusów blokuje tylko jeden z nich. */
 const other = (s) => s.alt || { 993: { port: 143, secure: false }, 143: { port: 993, secure: true }, 465: { port: 587, secure: false }, 587: { port: 465, secure: true } }[s.port];
 module.exports = function ({ config, secret, onChange, onNew, onState, test }) {
@@ -18,7 +22,7 @@ module.exports = function ({ config, secret, onChange, onNew, onState, test }) {
   function start() {
     if (stopped) return Promise.resolve(); if (starting) return starting; set('connecting');
     starting = (async () => {
-      const c = (client = new ImapFlow(imapOpts())); c.on('error', () => {}); c.on('close', () => { if (client !== c || stopped) return; client = null; if (state !== 'auth') again(); }); c.on('exists', (d) => { if (d.count > d.prevCount) refresh(d.path).catch(() => {}); }); c.on('expunge', (d) => { const b = boxes.get(d.path); if (b && d.uid) { b.list = b.list.filter((m) => m.uid !== d.uid); onChange(); } }); c.on('flags', (d) => { const b = boxes.get(d.path), m = b && b.list.find((x) => x.uid === d.uid); if (m && d.flags) { m.seen = d.flags.has('\\Seen'); m.star = d.flags.has('\\Flagged'); onChange(); } });
+      const c = (client = dial(imapOpts(), config.imap.simple)); c.on('error', () => {}); c.on('close', () => { if (client !== c || stopped) return; client = null; if (state !== 'auth') again(); }); c.on('exists', (d) => { if (d.count > d.prevCount) refresh(d.path).catch(() => {}); }); c.on('expunge', (d) => { const b = boxes.get(d.path); if (b && d.uid) { b.list = b.list.filter((m) => m.uid !== d.uid); onChange(); } }); c.on('flags', (d) => { const b = boxes.get(d.path), m = b && b.list.find((x) => x.uid === d.uid); if (m && d.flags) { m.seen = d.flags.has('\\Seen'); m.star = d.flags.has('\\Flagged'); onChange(); } });
       try { await c.connect(); folders = (await c.list()).filter((f) => !f.flags.has('\\Noselect') && !f.flags.has('\\NonExistent')).map((f) => ({ path: f.path, name: f.name, use: f.path.toUpperCase() === 'INBOX' ? 'inbox' : USE[f.specialUse] || (GUESS.find(([, r]) => r.test(f.name)) || [''])[0] })); await refresh('INBOX'); await c.mailboxOpen('INBOX'); delay = 2000; set('ok'); } catch (e) { const w = nice(e); client = null; c.close(); set(w === 'auth' || w === 'cert' ? w : 'offline', w); if (state === 'offline') again(); throw Object.assign(new Error(w), { why: w }); }
     })().finally(() => { starting = null; }); return starting;
   }
@@ -50,13 +54,16 @@ module.exports = function ({ config, secret, onChange, onNew, onState, test }) {
   async function search(path, q) { return lock(path, async (c) => { const u = (await c.search({ or: [{ subject: q }, { from: q }, { body: q }] }, { uid: true })) || [], out = []; if (u.length) for await (const m of c.fetch(u.slice(-100).join(','), Q, { uid: true })) out.push(row(path, m)); return out.sort((a, b) => b.date - a.date); }); }
   /* Sprawdza oba serwery przed zapisaniem konta. Gdy port nie działa, próbuje drugiego (też szyfrowanego) i zwraca ustawienia, które zadziałały. */
   async function check() {
-    const tryImap = async (srv) => { const c = new ImapFlow({ ...imapOpts(srv), connectionTimeout: 12000 }); c.on('error', () => {}); try { await c.connect(); await c.logout().catch(() => {}); } finally { c.close(); } };
+    const once = async (srv) => { const w = watch(), c = dial({ ...imapOpts(srv), connectionTimeout: 12000, logger: w.logger }, srv.simple); c.on('error', () => {}); try { await c.connect(); await c.logout().catch(() => {}); } catch (e) { e.at = w.at; throw e; } finally { c.close(); } };
+    const tryImap = async (srv) => { // serwer odebrał połączenie i sam je przerwał: jeszcze raz, prościej
+      try { await once(srv); } catch (e) { if (srv.simple || nice(e) !== 'net' || cause(e) !== 'cut' || !e.at.hello) throw e; await new Promise((r) => setTimeout(r, 1500)); srv.simple = true; try { await once(srv); } catch (e2) { delete srv.simple; throw nice(e2) === 'auth' ? e2 : e; } }
+    };
     const trySmtp = async (srv) => { const t = smtp(srv); try { await t.verify(); } finally { t.close(); } };
     const one = async (srv, f) => {
       try { await f(srv); return srv; } catch (e) {
-        const w = nice(e), alt = w === 'net' && cause(e) !== 'dns' && other(srv);
+        const w = nice(e), alt = w === 'net' && cause(e) !== 'dns' && !(e.at && e.at.hello) && other(srv);
         if (alt) { const s2 = { ...srv, ...alt }; delete s2.alt; try { await f(s2); return s2; } catch (e2) { const w2 = nice(e2); if (w2 === 'auth') throw Object.assign(new Error(w2), { why: w2 }); } }
-        throw Object.assign(new Error(w), { why: w }, w === 'net' ? { cause: cause(e), where: srv.host + ':' + srv.port, code: String(e.code || '').slice(0, 40) } : {});
+        throw Object.assign(new Error(w), { why: w }, w === 'net' ? { cause: e.at && e.at.hello && cause(e) === 'cut' && (e.at.in || /^(AUTHENTICATE|LOGIN)$/.test(e.at.cmd)) ? 'login' : cause(e), where: srv.host + ':' + srv.port, code: [e.code, e.at && (e.at.hello ? (e.at.in ? 'OK, ' : '') + e.at.cmd : ''), e.reason].filter(Boolean).join(', ').slice(0, 160) } : {});
       }
     };
     return { imap: await one(config.imap, tryImap), smtp: await one(config.smtp, trySmtp) };

@@ -1,3 +1,3 @@
-Dodawanie konta: gdy sieć blokuje jeden port poczty, program sam próbuje drugiego (też szyfrowanego). Jeśli i to nie pomoże, pokazuje, który serwer nie odpowiada i co zwykle jest przyczyną.
+Dodawanie konta: gdy serwer poczty odpowiada, ale rozłącza się przy logowaniu, program próbuje jeszcze raz prostszym sposobem. Jeśli to nie pomoże, mówi, na czym się skończyło i co zrobić. Dla Interii jest dokładna podpowiedź, gdzie włączyć dostęp.
 
-Adding an account: if the network blocks one mail port, the program tries another one by itself (also encrypted). If that does not help either, it shows which server is not responding and the usual cause.
+Adding an account: if the mail server responds but disconnects during sign-in, the program tries again in a simpler way. If that does not help, it says where it stopped and what to do. For Interia there is an exact tip on where to turn on access.

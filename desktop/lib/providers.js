@@ -5,7 +5,7 @@ const S = (imap, smtp, port = 465, note = '') => ({ imap: { host: imap, port: 99
 const GMAIL = S('imap.gmail.com', 'smtp.gmail.com', 465, 'gmail'), MS = { note: 'microsoft' };
 const KNOWN = {}, put = (names, v) => names.split(' ').forEach((n) => { KNOWN[n] = v; });
 put('gmail.com googlemail.com', GMAIL); put('wp.pl', S('imap.wp.pl', 'smtp.wp.pl', 465, 'imap')); put('o2.pl tlen.pl go2.pl', S('poczta.o2.pl', 'poczta.o2.pl', 465, 'imap'));
-put('onet.pl onet.eu op.pl vp.pl poczta.onet.pl poczta.onet.eu autograf.pl buziaczek.pl amorki.pl', S('imap.poczta.onet.pl', 'smtp.poczta.onet.pl', 465, 'imap')); put('interia.pl interia.eu interia.com poczta.fm intmail.pl', S('poczta.interia.pl', 'poczta.interia.pl', 465, 'imap'));
+put('onet.pl onet.eu op.pl vp.pl poczta.onet.pl poczta.onet.eu autograf.pl buziaczek.pl amorki.pl', S('imap.poczta.onet.pl', 'smtp.poczta.onet.pl', 465, 'imap')); put('interia.pl interia.eu interia.com poczta.fm intmail.pl', S('poczta.interia.pl', 'poczta.interia.pl', 465, 'interia'));
 put('icloud.com me.com mac.com', S('imap.mail.me.com', 'smtp.mail.me.com', 587, 'app')); put('yahoo.com yahoo.pl ymail.com', S('imap.mail.yahoo.com', 'smtp.mail.yahoo.com', 465, 'app')); put('outlook.com outlook.pl hotmail.com live.com msn.com hotmail.pl', MS);
 const HOST = /^(?=.{3,253}$)([a-z0-9-]+\.)+[a-z]{2,}$/i;
 function fromXml(xml, email) {
