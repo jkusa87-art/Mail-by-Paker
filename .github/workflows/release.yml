@@ -30,7 +30,7 @@ jobs:
       - run: npm ci && npx --no-install install-electron && npm audit --omit=dev --audit-level=high
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb imagemagick
       - name: Testy programu
-        run: node test/unit.cjs && node test/polaczenie.cjs && mkdir -p ../shots && SHOTS=$PWD/../shots xvfb-run -a -s "-screen 0 1300x900x24" npx electron --no-sandbox test/run.cjs --lang=pl
+        run: node test/unit.cjs && node test/polaczenie.cjs && mkdir -p ../shots && SHOTS=$PWD/../shots xvfb-run -a -s "-screen 0 1300x900x24" npx electron --no-sandbox test/run.cjs --lang=pl && xvfb-run -a node test/wznowienie.cjs
       - run: npm run dist -- --publish never
       - name: Uruchomienie gotowego AppImage
         run: |
@@ -52,6 +52,7 @@ jobs:
           set -euo pipefail
           npm ci; npx --no-install install-electron; node test/unit.cjs
           npx --no-install electron test/run.cjs --lang=pl
+          node test/wznowienie.cjs
           npm run dist:win -- --publish never
       - name: Instalator
         shell: pwsh
@@ -75,6 +76,10 @@ jobs:
           $u = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PakerMail'
           if ($u.DisplayIcon.Split(',')[0] -ne $exe -or $u.Publisher -ne 'pakersoft.com') { throw "wpis w Aplikacjach" }
           if ((Get-ItemProperty 'HKLM:\Software\RegisteredApplications').'Mail by Paker' -ne 'Software\Clients\Mail\PakerMail\Capabilities') { throw "rejestracja poczty" }
+          $ready = Join-Path $env:ProgramData 'Paker\aktualizacja\Mail by Paker.gotowy'; $a = Start-Process $exe -PassThru
+          for ($i = 0; $i -lt 60 -and !(Test-Path $ready); $i++) { Start-Sleep -Milliseconds 500 }; if (!(Test-Path $ready)) { throw "brak gotowości" }; Start-Sleep 4
+          $p = Start-Process (Resolve-Path Mail-Windows.exe) -ArgumentList '/S' -Wait -PassThru; if ($p.ExitCode -ne 0) { throw "aktualizacja: $($p.ExitCode)" }
+          if (!$a.HasExited -or (Test-Path $ready)) { throw "program nie zamknął się sam przed aktualizacją" }; Write-Host "Aktualizacja przy otwartym programie: OK"
           $env:PAKER_TEST_DIR = Join-Path $env:RUNNER_TEMP 'profil'; New-Item -ItemType Directory $env:PAKER_TEST_DIR | Out-Null
           $a = Start-Process $exe -PassThru; $ok = $false
           for ($i=0; $i -lt 60; $i++) { Start-Sleep -Milliseconds 500; $a.Refresh(); if ($a.HasExited) { throw "program się zamknął" }; if ($a.MainWindowTitle -like '*by Paker') { $ok = $true; break } }

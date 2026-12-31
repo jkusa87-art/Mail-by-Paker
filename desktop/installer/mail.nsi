@@ -4,7 +4,7 @@ ManifestDPIAware true
 !define APPNAME "Mail by Paker"
 !define EXE "Mail by Paker.exe"
 !ifndef VERSION
-  !define VERSION "0.14.0"
+  !define VERSION "0.14.1"
 !endif
 !ifndef SRCDIR
   !define SRCDIR "dist\win-unpacked"
@@ -31,6 +31,7 @@ VIAddVersionKey "CompanyName" "PakerSoft"
 !include "LogicLib.nsh"
 !include "nsDialogs.nsh"
 !include "skroty.nsh"
+!include "wznowienie.nsh"
 
 !define MUI_ICON "icon.ico"
 !define MUI_UNICON "icon.ico"
@@ -251,6 +252,7 @@ Section "Program" SecMain
   SectionIn RO
   SetShellVarContext all
   ; zamknij działającą wersję (aktualizacja)
+  !insertmacro PakerZapiszPrace "Mail by Paker"
   nsExec::Exec 'taskkill /im "${EXE}" /f'
   Sleep 400
   ; folder instalacji zawsze kończy się na „Mail by Paker” – odinstalowanie nie usunie cudzych plików

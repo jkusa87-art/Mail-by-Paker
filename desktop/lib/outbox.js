@@ -15,7 +15,7 @@ module.exports = function ({ dir, store, seal, open, canKeep, deliver, onChange,
   const waiting = (o) => !o.busy && !o.editing && o.at > 0;
   function arm() { clearTimeout(timer); if (closed) return; const l = [...items.values()].filter(waiting); if (l.length) timer = setTimeout(due, Math.max(0, Math.min(30000, Math.min(...l.map((o) => o.at)) - Date.now()))); }
   /* najpierw znak „zaczęte”, potem wysyłanie: po nagłym zamknięciu nic nie wyjdzie drugi raz */
-  function push(o) { const p = go(o); jobs.add(p); p.finally(() => jobs.delete(p)); return p; }
+  function push(o) { if (closed) return Promise.resolve(false); const p = go(o); jobs.add(p); p.finally(() => jobs.delete(p)); return p; }
   async function go(o) {
     if (o.busy || !items.has(o.id)) return false; o.busy = true; o.error = ''; const x = index.find((i) => i.id === o.id); if (x) { x.go = 1; mark(); } onChange();
     try { await deliver(o); drop(o.id); return true; } catch (e) {
@@ -25,6 +25,8 @@ module.exports = function ({ dir, store, seal, open, canKeep, deliver, onChange,
   }
   async function due() { const l = [...items.values()].filter((o) => waiting(o) && o.at <= Date.now()); l.forEach(push); await Promise.all([...jobs]); arm(); }
   return {
+    /* przed aktualizacją: nic się nie wysyła, a wszystko, co czeka, leży na dysku */
+    safe: () => ![...items.values()].some((o) => o.busy || !o.disk),
     load, due, drop, get: (id) => items.get(id), list: () => [...items.values()].sort((a, b) => (a.at || 0) - (b.at || 0)),
     add(o) { o = { id: crypto.randomBytes(9).toString('hex'), error: '', ...o }; const kept = write(o); if (!kept && o.kind === 'later') return null; items.set(o.id, o); arm(); onChange(); return o; },
     /* cofnięcie: wiadomość czeka i sama już nie wyjdzie */

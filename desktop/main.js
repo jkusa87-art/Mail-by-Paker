@@ -4,7 +4,7 @@ const { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeIma
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), { pathToFileURL } = require('url');
 const I18N = require('./ui/i18n'), G = require('./lib/guard'), { scan, RISKY } = require('./lib/scan'), Providers = require('./lib/providers'), Account = require('./lib/account'), { threads } = require('./lib/threads'), Unsub = require('./lib/unsub'), Outbox = require('./lib/outbox'), Inside = require('./lib/inside');
 if (['remote-debugging-port', 'remote-debugging-pipe', 'remote-debugging-address', 'remote-allow-origins', 'inspect', 'inspect-brk', 'load-extension', 'disable-web-security'].some((x) => app.commandLine.hasSwitch(x))) { console.error('Niedozwolony przełącznik'); process.exit(3); } // nikt nie odczyta poczty przez port debugowania
-const ANDROID = process.platform === 'android', WIN = process.platform === 'win32', QUIET = process.argv.includes('--w-tle');
+const ANDROID = process.platform === 'android', WIN = process.platform === 'win32'; let QUIET = process.argv.includes('--w-tle');
 const TEST = process.env.PAKER_TEST_DIR, UNDO = (TEST && +process.env.PAKER_TEST_UNDO) || 8000; if (TEST) { app.setPath('userData', TEST); app.setPath('desktop', TEST); }
 app.commandLine.appendSwitch('dns-prefetch-disable');
 protocol.registerSchemesAsPrivileged([{ scheme: 'wiadomosc', privileges: { standard: true, secure: true } }]);
@@ -131,8 +131,23 @@ const setLogin = (on) => { if (WIN && !(TEST && !process.env.PAKER_TEST_LOGIN)) 
 
 /* Wypisanie tylko przy zwykłych wiadomościach: oszuście i spamerowi potwierdziłoby, że adres działa. */
 function unsubOf() { if (!shown) return null; const v = verdict(shown.m), a = accounts.get(shown.m.acc); if (!a || v.level || v.spam || isBlocked(shown.m) || /^(junk|sent|drafts)$/.test(useOf(a, shown.m.path))) return null; const u = Unsub.read(shown.body.unsub, shown.body.unsubPost, shown.m.auth || shown.body.auth, !!TEST); return u && u.url && scan({ from: {}, links: [{ href: u.url, text: '' }] }, lists).level === 2 ? null : u; }
+/* Aktualizacja otwartego programu (wznowienie.js): pisana wiadomość leży na dysku zaszyfrowana, a po uruchomieniu wraca razem z folderem i otwartym listem. */
+const keptFile = path.join(app.getPath('userData'), 'wznow.json'); let kept = null;
+function readKept() { try { const k = JSON.parse(fs.readFileSync(keptFile, 'utf8')), age = Date.now() - k.at; if (k.hidden && age < 600e3) QUIET = true; if (k.draft) k.draft = JSON.parse(safeStorage.decryptString(Buffer.from(k.draft, 'base64'))); if (k.draft || age < 864e5) kept = k; else fs.unlinkSync(keptFile); } catch (e) { if (e.code !== 'ENOENT') console.warn('Wznowienie', e.message); } }
+function keptForUi() { // wołane raz, przy starcie okna
+  if (!kept) return null; const { view, key, draft } = kept; kept = null; if (!draft) return { view, key };
+  return { view, key, draft: { ...draft, files: draft.files.map((f) => { const id = crypto.randomUUID(); let size = 0; files.set(id, f.path ? f : { filename: f.filename, content: Buffer.from(f.content, 'base64') }); try { size = f.path ? fs.statSync(f.path).size : files.get(id).content.length; } catch { /* pliku już nie ma: powie o tym wysyłanie */ } return fileRow(id, size); }) } };
+}
+async function saveWork() {
+  const open = win && !win.isDestroyed(), ui = open ? await win.webContents.executeJavaScript('window.pakerZapiszPrace ? window.pakerZapiszPrace() : null') : {}; if (!ui || (ui.draft && !canSeal())) return false;
+  const sent = await Promise.race([outbox.flush().then(() => true), new Promise((r) => setTimeout(() => r(false), 12000))]); if (!sent || !outbox.safe()) return false; // wiadomość w trakcie wysyłania: nie przerywamy
+  const draft = ui.draft && { ...ui.draft, files: ui.draft.files.map((id) => files.get(id)).filter(Boolean).map((f) => (f.path ? { filename: f.filename, path: f.path } : { filename: f.filename, content: Buffer.from(f.content).toString('base64') })) };
+  fs.writeFileSync(keptFile + '.tmp', JSON.stringify({ at: Date.now(), hidden: !open || !win.isVisible(), view: ui.view, key: ui.key, draft: draft ? safeStorage.encryptString(JSON.stringify(draft)).toString('base64') : undefined }), { mode: 0o600 }); fs.renameSync(keptFile + '.tmp', keptFile);
+  quitting = true; outbox.close(); store.flushAll(); if (open) win.webContents.session.flushStorageData();
+  await Promise.race([Promise.all([...accounts.values()].map((a) => a.stop())), new Promise((r) => setTimeout(r, 3000))]).catch(() => {}); await new Promise((r) => setTimeout(r, 1000)); store.flushAll(); return true;
+}
 const COMMANDS = {
-  hello: (l) => { COMMANDS.lang(l); send('state', state()); return { cfg: pub(), update: updateTo, version: app.getVersion(), keep: canKeep() }; }, lang: (l) => { if (I18N.CODES.includes(l)) lang = l; if (win) win.setTitle(I18N.APP[lang]); drawTray(); }, state: () => state(),
+  hello: (l) => { COMMANDS.lang(l); send('state', state()); return { kept: keptForUi(), cfg: pub(), update: updateTo, version: app.getVersion(), keep: canKeep() }; }, lang: (l) => { if (I18N.CODES.includes(l)) lang = l; if (win) win.setTitle(I18N.APP[lang]); drawTray(); }, state: () => state(),
   view: (v) => { current = String(v); if (current.includes('|')) { const [id, ...p] = current.split('|'), a = accounts.get(id); if (a && !(a.box(p.join('|')) || { stale: true }).stale) { /* jest aktualne */ } else if (a) a.refresh(p.join('|')).then(push, (e) => { say(human(e)); push(); }); } push(); },
   refresh: async () => { const l = current.includes('|') ? [accounts.get(current.split('|')[0])] : [...accounts.values()]; await Promise.all(l.filter(Boolean).map((a) => (a.info().state === 'ok' ? a.refresh(current.includes('|') ? current.split('|').slice(1).join('|') : 'INBOX') : a.retry()).catch((e) => say(human(e))))); push(); },
   more: async () => { const v = current, l = v === 'all' ? [...accounts.values()].map((a) => [a, 'INBOX']) : [[accounts.get(v.split('|')[0]), v.split('|').slice(1).join('|')]]; await Promise.all(l.filter(([a]) => a).map(([a, p]) => a.refresh(p, true).catch((e) => say(human(e))))); push(); },
@@ -157,6 +172,7 @@ const COMMANDS = {
     try { return await by(u); } catch (e) { console.warn('Wypisanie', e.message); }
     if (u.other && (await ask({ text: T('Nadawca nie przyjął prośby.') + '\n\n' + (u.other.kind === 'mail' ? T('Program wyśle wiadomość na adres {h}.', { h: u.other.to }) : T('Otworzy się strona {h}.', { h: u.other.host })), yes: T('Spróbuj inaczej'), no: T('Anuluj') }))) { try { return await by(u.other); } catch (e) { say(human(e)); } } else if (!u.other) say(T('Nadawca nie przyjął prośby.')); return false;
   },
+  kept: () => { try { fs.unlinkSync(keptFile); } catch { /* już posprzątane */ } },
   images: () => { if (!shown) return ''; shown.images = true; shown.token = crypto.randomBytes(12).toString('hex'); return 'wiadomosc://w/' + shown.token; }, closed: () => { shown = null; },
   flag: async (keys, f, on) => { const F = { seen: '\\Seen', star: '\\Flagged' }[f]; if (F) for (const g of group(keys)) await g.a.flag(g.path, g.list.map((m) => m.uid), F, !!on).catch((e) => say(human(e))); },
   move: async (keys, use) => { if (!['trash', 'junk', 'archive', 'inbox'].includes(use)) return; for (const g of group(keys)) { if (use === 'trash' && g.path === g.a.pathOf('trash') && !(await ask({ text: T('Usunąć na zawsze? Tego nie można cofnąć.'), yes: T('Usuń'), no: T('Anuluj') }))) continue; if (use === 'junk' || (use === 'inbox' && g.path === g.a.pathOf('junk'))) for (const m of g.list.slice(0, 12)) { const b = await g.a.peek(g.path, m.uid).catch(() => null); spam.learn({ ...m, text: b ? b.text : '' }, use === 'junk'); store.save('spam'); } let to = ''; if (use === 'junk') for (const m of new Map(g.list.map((m) => [addrOf(m), m])).values()) to = (await block(m)) || to; if (use === 'inbox') for (const m of g.list) unblock(addrOf(m)); await g.a.move(g.path, g.list.map((m) => m.uid), use).then(() => say(to ? T('Przeniesiono do spamu. Następne wiadomości od {n} też tam trafią.', { n: to }) : T('Gotowe')), (e) => say(human(e))); } if (current === 'search') lastSearch = lastSearch.filter((m) => !keys.includes(m.key)); push(); },
@@ -204,7 +220,7 @@ else {
   app.on('before-quit', (e) => { store.flushAll(); if (quitting) return; quitting = true; e.preventDefault(); Promise.race([outbox.flush().catch(() => {}), new Promise((r) => setTimeout(r, 25000))]).then(() => { outbox.close(); return Promise.all([...accounts.values()].map((a) => a.stop())); }).finally(() => { store.flushAll(); app.quit(); }); });
   app.whenReady().then(() => {
     lang = I18N.code(app.getLocale()); protocol.handle('wiadomosc', serve); session.defaultSession.setPermissionRequestHandler((wc, p, cb) => cb(false)); session.defaultSession.setPermissionCheckHandler(() => false);
-    loadLists(); for (const c of saved) launch(c); createWindow(); drawTray(); if (QUIET && !tray && win) win.show(); outbox.load(); mailto(process.argv);
+    loadLists(); for (const c of saved) launch(c); if (!ANDROID) readKept(); createWindow(); drawTray(); if (QUIET && !tray && win) win.show(); outbox.load(); if (kept && kept.draft && kept.draft.out && !outbox.edit(kept.draft.out)) kept.draft.out = undefined; mailto(process.argv); if (!ANDROID) require('./wznowienie.js')(app, saveWork);
     if (!process.env.PAKER_TEST_OFFLINE) { setTimeout(refreshLists, 1500); setInterval(refreshLists, 3600e3); setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 12 * 3600e3); } setInterval(() => { for (const a of accounts.values()) if (a.info().state === 'ok') a.refresh('INBOX').then(() => pullSent(a), () => {}); }, 3 * 60e3);
   });
 }

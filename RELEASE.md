@@ -1,7 +1,3 @@
-**Nowość: „Co wysyłam?”** Zanim wiadomość wyjdzie, program pokazuje, czego nie widać w załącznikach od razu:
-- miejsce zapisane w zdjęciu lub filmie; jednym kliknięciem wyślesz kopię bez niego, a Twój plik się nie zmieni,
-- ukryte arkusze, wiersze, kolumny i slajdy, komentarze, śledzone zmiany i notatki prelegenta w plikach Worda, Excela, PowerPointa i LibreOffice.
+**Aktualizacja bez utraty pracy.** Gdy instalujesz nową wersję przy otwartym programie, pisana wiadomość z załącznikami zapisuje się zaszyfrowana, program sam się zamyka, a po aktualizacji otwiera się z tą samą wiadomością i folderem. Jeśli właśnie coś się wysyła albo dodajesz konto, program zostaje otwarty i aktualizacja czeka.
 
-Wszystko sprawdza się na Twoim urządzeniu. Program nie zagląda jeszcze do PDF-ów, starszych plików .doc, .xls i .ppt ani do archiwów. Sprawdzanie wyłączysz w ustawieniach programu.
-
-**New: “What am I sending?”** Before a message goes out, the program shows what is hidden in the attachments: the location saved in a photo or video (send a copy without it in one click, your file stays unchanged), and hidden sheets, rows, columns and slides, comments, tracked changes and speaker notes in Word, Excel, PowerPoint and LibreOffice files. Everything is checked on your device. PDFs, old .doc, .xls and .ppt files and archives are not checked yet. You can turn this off in the program settings.
+**Updates keep your work.** If you install a new version while the program is open, the message you are writing is saved encrypted with its attachments, the program closes by itself, and after the update it opens with the same message and folder. If something is being sent or you are adding an account, the program stays open and the update waits.
