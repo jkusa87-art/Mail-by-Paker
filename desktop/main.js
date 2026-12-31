@@ -18,11 +18,13 @@ const T = (k, v) => I18N.t(lang, k, v), send = (n, d) => { if (win && !win.isDes
 const ask = (o) => new Promise((done) => { const id = nextAsk++; asks.set(id, done); send('ask', { id, ...o }); });
 
 /* ───── listy ostrzeżeń: CERT Polska i HaGeZi ───── */
-const LISTS = [['cert', 'https://hole.cert.pl/domains/v2/domains.txt', 100, 1], ['t0', 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.mini-onlydomains.txt', 1000, 12], ['t1', 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/fake-onlydomains.txt', 1000, 12]], lists = { cert: new Set(), threats: new Set() };
-const gfile = (n) => path.join(app.getPath('userData'), 'guard', n + '.txt'), readSet = (n) => { try { return fs.readFileSync(gfile(n), 'utf8').split(/\r?\n/).map((x) => x.trim().toLowerCase()).filter((x) => x && x[0] !== '#' && /^[a-z0-9.-]+$/.test(x)); } catch { return []; } };
+/* 31.12.2026 konto autora HaGeZi zniknęło z GitHuba, dlatego bierzemy listy z jego kopii na GitLabie, a w razie kłopotów z następnych adresów. Na Androidzie serwer musi być też w HOSTS (Engine.kt). */
+const HAGEZI = ['https://gitlab.com/hagezi/mirror/-/raw/main/dns-blocklists/wildcard/', 'https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard/', 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/'], hagezi = (f) => HAGEZI.map((x) => x + f);
+const LISTS = [['cert', ['https://hole.cert.pl/domains/v2/domains.txt'], 100, 1], ['t0', hagezi('tif.mini-onlydomains.txt'), 1000, 12], ['t1', hagezi('fake-onlydomains.txt'), 1000, 12]], lists = { cert: new Set(), threats: new Set() };
+const gfile = (n) => path.join(app.getPath('userData'), 'guard', n + '.txt'), domains = (s) => s.split(/\r?\n/).map((x) => x.trim().toLowerCase()).filter((x) => x && x[0] !== '#' && /^[a-z0-9.-]+$/.test(x)), readSet = (n) => { try { return domains(fs.readFileSync(gfile(n), 'utf8')); } catch { return []; } };
 const loadLists = () => { lists.cert = new Set(readSet('cert')); lists.threats = new Set([...readSet('t0'), ...readSet('t1')]); };
 async function fetchText(u) { const r = await net.fetch(u, { signal: AbortSignal.timeout(60000), credentials: 'omit', cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }
-async function refreshLists() { fs.mkdirSync(path.dirname(gfile('x')), { recursive: true }); let got = 0; for (const [n, u, min, hours] of LISTS) { try { if (Date.now() - fs.statSync(gfile(n)).mtimeMs < hours * 3600e3) continue; } catch { /* brak */ } try { const s = await fetchText(u); if (s.split('\n').length < min) throw new Error('za krótka'); fs.writeFileSync(gfile(n), s); got++; } catch (e) { console.warn('Lista', n, e.message); } } if (got) { loadLists(); deep.clear(); judgeSoon(); } }
+async function refreshLists() { fs.mkdirSync(path.dirname(gfile('x')), { recursive: true }); let got = 0; for (const [n, from, min, hours] of LISTS) { try { if (Date.now() - fs.statSync(gfile(n)).mtimeMs < hours * 3600e3) continue; } catch { /* brak */ } for (const u of from) try { const s = await fetchText(u); if (domains(s).length < min) throw new Error('za krótka'); fs.writeFileSync(gfile(n), s); got++; break; } catch (e) { console.warn('Lista', n, e.message); } } if (got) { loadLists(); deep.clear(); judgeSoon(); } }
 
 /* ───── konta ───── */
 const canKeep = () => !!TEST || (safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text'));
@@ -194,4 +196,4 @@ else {
     if (!process.env.PAKER_TEST_OFFLINE) { setTimeout(refreshLists, 1500); setInterval(refreshLists, 3600e3); setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 12 * 3600e3); } setInterval(() => { for (const a of accounts.values()) if (a.info().state === 'ok') a.refresh('INBOX').then(() => pullSent(a), () => {}); }, 3 * 60e3);
   });
 }
-module.exports = { outbox, pullSent, tray: () => tray, showWin, last, arrived, noteTop, flush: () => store.flushAll(), accounts, lists, cfg, state, window: () => win, shown: () => shown, openLink };
+module.exports = { outbox, pullSent, tray: () => tray, showWin, last, arrived, noteTop, flush: () => store.flushAll(), accounts, lists, LISTS, refreshLists, cfg, state, window: () => win, shown: () => shown, openLink };

@@ -55,7 +55,7 @@ class Engine private constructor(private val app: Context) {
         @SuppressLint("StaticFieldLeak") private var one: Engine? = null
         /** Tylko z głównego wątku. */
         fun get(c: Context): Engine = one ?: Engine(c.applicationContext).also { one = it }
-        private val HOSTS = setOf("hole.cert.pl", "raw.githubusercontent.com", "autoconfig.thunderbird.net", "api.github.com")
+        private val HOSTS = setOf("hole.cert.pl", "gitlab.com", "cdn.jsdelivr.net", "raw.githubusercontent.com", "autoconfig.thunderbird.net", "api.github.com")
     }
 
     private val main = Handler(Looper.getMainLooper())
