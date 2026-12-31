@@ -4,7 +4,7 @@ ManifestDPIAware true
 !define APPNAME "Mail by Paker"
 !define EXE "Mail by Paker.exe"
 !ifndef VERSION
-  !define VERSION "0.13.2"
+  !define VERSION "0.14.0"
 !endif
 !ifndef SRCDIR
   !define SRCDIR "dist\win-unpacked"

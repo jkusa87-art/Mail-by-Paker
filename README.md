@@ -80,6 +80,7 @@ Program pocztowy, który pokazuje wszystkie konta razem i ostrzega przed fałszy
 - **wykrywa oszustwa:** podszywanie się pod firmy i banki, linki prowadzące gdzie indziej, adresy z listy CERT Polska i HaGeZi, niebezpieczne załączniki, fałszywe inwestycje, szantaż, dopłaty do paczek, prośby o BLIK i kody, „nowy numer dziecka”, wygrane i pracę za polubienia; podejrzane wiadomości trafiają do osobnego folderu z wyjaśnieniem, nic nie jest kasowane,
 - filtr spamu, który uczy się z tego, co oznaczasz,
 - blokuje obrazki śledzące i skrypty, a przed otwarciem podejrzanego linku pokazuje prawdziwy adres,
+- **„Co wysyłam?”:** przed wysłaniem pokazuje, co jest ukryte w załącznikach: miejsce zapisane w zdjęciu lub filmie (usuwa je jednym kliknięciem), ukryte arkusze, wiersze, kolumny i slajdy, komentarze, śledzone zmiany i notatki prelegenta w plikach Worda, Excela, PowerPointa i LibreOffice. Nie sprawdza PDF-ów, starszych plików .doc, .xls i .ppt ani zawartości archiwów,
 - odpowiadanie, przekazywanie, załączniki, wyszukiwanie, powiadomienia,
 - 14 języków, tryb jasny, ciemny i jak w systemie.
 

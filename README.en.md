@@ -77,6 +77,8 @@ A mail program that shows all your accounts together and warns about fake messag
 
 **Has:** several IMAP/SMTP accounts (always encrypted), a unified inbox, scam detection (impersonated companies, misleading links, CERT Polska and HaGeZi lists, dangerous attachments, fake investments, blackmail) with an explanation and a separate Suspicious folder, a spam filter that learns from you, blocked tracking images and scripts, reply, forward, attachments, search, notifications, 14 languages, light and dark mode.
 
+**What am I sending?** Before a message goes out, the program shows what is hidden in the attachments: the location saved in a photo or video (removed with one click), hidden sheets, rows, columns and slides, comments, tracked changes and speaker notes in Word, Excel, PowerPoint and LibreOffice files. PDFs, old .doc, .xls and .ppt files and the contents of archives are not checked.
+
 **Not yet:** Outlook and Hotmail accounts, “Sign in with Google” (Gmail works with an app password), rich text, server drafts, calendar, contacts, offline reading. No filter catches everything, and it can be wrong.
 
 ## Android
