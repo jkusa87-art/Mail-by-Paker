@@ -1,3 +1,3 @@
-**Aktualizacja bez utraty pracy.** Gdy instalujesz nową wersję przy otwartym programie, pisana wiadomość z załącznikami zapisuje się zaszyfrowana, program sam się zamyka, a po aktualizacji otwiera się z tą samą wiadomością i folderem. Jeśli właśnie coś się wysyła albo dodajesz konto, program zostaje otwarty i aktualizacja czeka.
+Ręcznie uruchomiony instalator nie zamyka już na siłę programu, który jest zajęty dłużej niż kilkanaście sekund. Zamiast tego prosi o zapisanie pracy i niczego nie zmienia.
 
-**Updates keep your work.** If you install a new version while the program is open, the message you are writing is saved encrypted with its attachments, the program closes by itself, and after the update it opens with the same message and folder. If something is being sent or you are adding an account, the program stays open and the update waits.
+An installer started by hand no longer force-closes the program when it stays busy for longer. It asks you to save your work and changes nothing.
