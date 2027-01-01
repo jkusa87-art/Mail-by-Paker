@@ -1,3 +1,3 @@
-Ręcznie uruchomiony instalator nie zamyka już na siłę programu, który jest zajęty dłużej niż kilkanaście sekund. Zamiast tego prosi o zapisanie pracy i niczego nie zmienia.
+Program ma teraz te same kolory co strona PakerSoft.com, Menedżer Paker i Launcher: wspólne tło, karty i pomarańczowe wyróżnienie, w jasnym i ciemnym wyglądzie. Napisy są czytelniejsze.
 
-An installer started by hand no longer force-closes the program when it stays busy for longer. It asks you to save your work and changes nothing.
+The program now uses the same colours as PakerSoft.com, Paker Manager and the Launcher: a shared background, cards and orange accent, in both the light and dark look. Text is easier to read.
