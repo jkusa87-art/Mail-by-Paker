@@ -46,6 +46,8 @@ class MainActivity : Activity() {
         web.setBackgroundColor(Color.TRANSPARENT); web.overScrollMode = View.OVER_SCROLL_NEVER
         web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; allowContentAccess = false; textZoom = 100; setSupportZoom(false); setSupportMultipleWindows(true); setNeedInitialFocus(false) }
         web.webViewClient = object : WebViewClient() {
+            /* Gdy systemowi zabraknie pamięci, zamyka proces strony. Bez tej obsługi Android zamykał wtedy cały program. */
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean { engine.lost(); lost(); return true } // silnik poczty działa w tym samym procesie
             override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) { Log.w(Engine.TAG, "okno: ${e.errorCode} ${e.description} ${r.url.scheme} ${r.isForMainFrame}") }
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean { val u = r.url.toString(); if (if (r.isForMainFrame) u.substringBefore('#') == home else r.url.host == HOST) return false; // okno programu i ramka z wiadomością
                 if (Regex("^(https?|mailto):", RegexOption.IGNORE_CASE).containsMatchIn(u) && r.url.host != HOST) link(u); return true }
@@ -60,7 +62,7 @@ class MainActivity : Activity() {
             /** Link „w nowym oknie” z wiadomości: bierzemy z niego tylko adres i pytamy silnik. */
             override fun onCreateWindow(v: WebView, dialog: Boolean, gesture: Boolean, m: Message): Boolean {
                 if (!gesture) return false; val t = WebView(this@MainActivity); t.settings.blockNetworkLoads = true
-                t.webViewClient = object : WebViewClient() { override fun shouldOverrideUrlLoading(w: WebView, r: WebResourceRequest): Boolean { link(r.url.toString()); w.post { w.destroy() }; return true } }
+                t.webViewClient = object : WebViewClient() { override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean { view.destroy(); return true }; override fun shouldOverrideUrlLoading(w: WebView, r: WebResourceRequest): Boolean { link(r.url.toString()); w.post { w.destroy() }; return true } }
                 (m.obj as WebView.WebViewTransport).webView = t; m.sendToTarget(); return true
             }
         }
@@ -80,9 +82,22 @@ class MainActivity : Activity() {
     private fun empty(code: Int) = WebResourceResponse("text/plain", "utf-8", code, if (code == 404) "Brak" else "Zablokowane", emptyMap(), ByteArrayInputStream(ByteArray(0)))
     private fun link(u: String) { engine.call(0, JSONArray().put("link").put(u).toString()) }
 
+    /** Zabrakło pamięci i system zamknął proces strony: wołane razem z silnikiem, może przyjść dwa razy. */
+    fun lost() { if (gone || isDestroyed) return; gone = true; ready = false; (web.parent as? ViewGroup)?.removeView(web); if (shown) window.decorView.post { revive() } }
+    private var gone = false
+    /** Okno od nowa: od razu, gdy je widać, a w tle dopiero po powrocie. */
+    private fun revive() {
+        if (!gone || isFinishing || isDestroyed) return
+        gone = false; val now = android.os.SystemClock.elapsedRealtime(); val again = now - goneAt < 10_000; goneAt = now
+        if (again) finish() else recreate() // pada raz za razem: nie kręcimy się w kółko
+    }
+    private var shown = false
+    override fun onStart() { super.onStart(); shown = true; if (gone) window.decorView.post { revive() } }
+    override fun onStop() { shown = false; super.onStop() }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); handle(i) }
     private fun handle(i: Intent?) {
-        if (i == null || i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (i == null || i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 || gone || i.getBooleanExtra("paker.otwarte", false)) return
+        i.putExtra("paker.otwarte", true) // okno wczytane od nowa nie otwiera tego samego drugi raz
         i.getStringExtra("klucz")?.let { engine.open(it) }
         val d = i.data; if (d?.scheme.equals("mailto", true) && (i.action == Intent.ACTION_SENDTO || i.action == Intent.ACTION_VIEW)) web.postDelayed({ engine.mailto(d.toString().take(8000)) }, if (ready) 0 else 1500)
     }
@@ -122,5 +137,5 @@ class MainActivity : Activity() {
         /** O zgodę na powiadomienia pytamy dopiero, gdy jest już jakieś konto. */
         @JavascriptInterface fun askNotify() { runOnUiThread { if (!asked && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) { asked = true; requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 6) } } }
     }
-    companion object { const val HOST = "wiadomosc.paker.invalid" }
+    companion object { private var goneAt = -60_000L; const val HOST = "wiadomosc.paker.invalid" }
 }

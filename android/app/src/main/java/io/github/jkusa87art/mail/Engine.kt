@@ -78,6 +78,7 @@ class Engine private constructor(private val app: Context) {
         view = @SuppressLint("SetJavaScriptEnabled") WebView(app).apply {
             settings.javaScriptEnabled = true; settings.allowContentAccess = false; settings.blockNetworkLoads = true
             webViewClient = object : WebViewClient() {
+                override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean { Log.w(TAG, "silnik zamknięty przez system, awaria=" + detail.didCrash()); lost(); return true }
                 override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true
                 override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? = if (r.url.scheme == "file") null else WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
             }
@@ -86,7 +87,14 @@ class Engine private constructor(private val app: Context) {
         }
     }
 
-    private fun js(code: String, done: (() -> Unit)? = null) = main.post { view.evaluateJavascript(code) { done?.invoke() } }
+    private fun js(code: String, done: (() -> Unit)? = null) = main.post { if (!dead) view.evaluateJavascript(code) { done?.invoke() } }
+    private var dead = false
+    /** Zabrakło pamięci: ten silnik już nie wróci. Sprzątamy po nim, a okno albo następne sprawdzenie poczty uruchomi nowy. */
+    fun lost() {
+        if (dead) return; dead = true; ready = false; if (one === this) one = null
+        links.values.toList().forEach { it.close() }; waiting.clear(); val l = jobs.values.toList(); jobs.clear(); l.forEach { it() }
+        val w = window; window = null; w?.lost(); (view.parent as? android.view.ViewGroup)?.removeView(view); main.post { view.destroy() }
+    }
     private fun whenReady(f: () -> Unit) { if (ready) f() else waiting.add(f) }
     private fun q(s: String): String = JSONObject.quote(s)
 
